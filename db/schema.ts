@@ -213,7 +213,8 @@ export const aladinInventoryProducts = sqliteTable("aladin_inventory_product", {
 
 export const aladinWorkerCookies = sqliteTable("aladin_worker_cookie", {
   ownerId: integer("owner_id").primaryKey().references(() => members.id, { onDelete: "cascade" }),
-  sealed: blob("sealed", { mode: "buffer" }).notNull()
+  sealed: blob("sealed", { mode: "buffer" }).notNull(),
+  lastHomeRequestAt: integer("last_home_request_at").notNull().default(0)
 });
 
 export const stockRefreshRuns = sqliteTable("stock_refresh_run", {
