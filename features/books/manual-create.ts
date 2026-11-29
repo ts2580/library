@@ -28,7 +28,7 @@ export async function createManualBook(ownerId: number, raw: unknown, coverFile?
     return { bookId: await createBook(ownerId, book, coverFile), count: 0 };
   }
   if (!input.selection.length) {
-    const result = await searchAladinBooks({ query: input.book.name, page: 1 });
+    const result = await searchAladinBooks({ query: input.book.name, page: 1 }, { ownerId });
     if (input.targetBookId != null || result.items.length) throw new AppError("추가할 알라딘 항목을 하나 이상 선택해 주세요.");
     return { bookId: await createBook(ownerId, book, coverFile), count: 0 };
   }

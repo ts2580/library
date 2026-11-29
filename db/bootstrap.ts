@@ -6,7 +6,7 @@ import { rebuildSummaryStatements, resetQueuedInventory } from "@/db/inventory";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 
-const BOOTSTRAP_VERSION = 12;
+const BOOTSTRAP_VERSION = 14;
 
 type Database = BetterSqlite3.Database;
 
@@ -425,10 +425,6 @@ export function bootstrapDatabase(sqlite: Database): void {
         .run(new Date().toISOString(), backup);
     }
     if (!isApplied(9)) {
-      sqlite.exec(`CREATE TABLE IF NOT EXISTS aladin_browser_connection (
-        owner_id INTEGER PRIMARY KEY REFERENCES member(id) ON DELETE CASCADE,
-        generation TEXT NOT NULL, session_id TEXT, created_at INTEGER NOT NULL
-      )`);
       sqlite.prepare("INSERT INTO bookshelf_migrations(version, applied_at, backup_path) VALUES (9, ?, ?)")
         .run(new Date().toISOString(), backup);
     }
@@ -440,8 +436,6 @@ export function bootstrapDatabase(sqlite: Database): void {
         .run(new Date().toISOString(), backup);
     }
     if (!isApplied(11)) {
-      ensureColumn(sqlite, "aladin_browser_connection", "ready INTEGER NOT NULL DEFAULT 0");
-      sqlite.exec("UPDATE aladin_browser_connection SET ready=1 WHERE session_id IS NOT NULL");
       sqlite.prepare("INSERT INTO bookshelf_migrations(version, applied_at, backup_path) VALUES (11, ?, ?)")
         .run(new Date().toISOString(), backup);
     }
@@ -461,6 +455,18 @@ export function bootstrapDatabase(sqlite: Database): void {
       `);
       rebuildSummaryStatements(sqlite);
       sqlite.prepare("INSERT INTO bookshelf_migrations(version, applied_at, backup_path) VALUES (12, ?, ?)")
+        .run(new Date().toISOString(), backup);
+    }
+    if (!isApplied(13)) {
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS aladin_worker_cookie (
+        owner_id INTEGER PRIMARY KEY REFERENCES member(id) ON DELETE CASCADE, sealed BLOB NOT NULL
+      )`);
+      sqlite.prepare("INSERT INTO bookshelf_migrations(version, applied_at, backup_path) VALUES (13, ?, ?)")
+        .run(new Date().toISOString(), backup);
+    }
+    if (!isApplied(14)) {
+      sqlite.exec("DROP TABLE IF EXISTS aladin_browser_connection");
+      sqlite.prepare("INSERT INTO bookshelf_migrations(version, applied_at, backup_path) VALUES (14, ?, ?)")
         .run(new Date().toISOString(), backup);
     }
   });

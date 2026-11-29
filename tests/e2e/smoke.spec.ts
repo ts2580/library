@@ -347,3 +347,26 @@ test("real stock worker refreshes inventory, progress, and visible results witho
   expect(progress).toMatchObject({ status: "COMPLETED", processed: 1, total: 1, success: 1, empty: 0, fail: 0, percent: 100 });
   await page.screenshot({ path: testInfo.outputPath("stock-completed.png"), fullPage: true });
 });
+
+test("profile saves, replaces and removes the signed-in user's inventory cookie", async ({ page }) => {
+  await login(page, "fixture-stock");
+  await page.goto("/profile");
+  const input = page.getByLabel("알라딘 쿠키", { exact: true });
+  await input.fill("demo=fixture-only");
+  await page.getByRole("button", { name: "쿠키 저장" }).click();
+  await expect(page.getByText("쿠키가 저장되어 있습니다.", { exact: true })).toBeVisible();
+  await expect(input).toHaveValue("");
+  await input.fill("demo=replacement");
+  await page.getByRole("button", { name: "쿠키 교체" }).click();
+  await expect(input).toHaveValue("");
+  await page.goto("/inventory");
+  await page.getByRole("button", { name: "갱신 시작", exact: true }).click();
+  await expect(page.locator(".stock-card").filter({ hasText: "쿠키 확인점" })).toBeVisible({ timeout: 20_000 });
+  await page.goto("/profile");
+  await expect(input).toHaveValue("");
+  await page.getByRole("button", { name: "쿠키 삭제" }).click();
+  await expect(page.getByText("저장된 쿠키가 없습니다.", { exact: true })).toBeVisible();
+  await page.goto("/inventory");
+  await page.getByRole("button", { name: "갱신 시작", exact: true }).click();
+  await expect(page.locator(".stock-card").filter({ hasText: "갱신 서울점" })).toBeVisible({ timeout: 20_000 });
+});

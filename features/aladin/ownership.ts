@@ -25,7 +25,7 @@ export async function withOwnership(ownerId: number, result: AladinSearchResult)
     // K/U codes in search HTML are not ISBNs. Resolve only otherwise-unmatched
     // products whose ISBN could match an existing volume, keeping preview order.
     if (!matches(item) && owned.isbns.size && item.itemId && !canonicalIsbns(item).size) {
-      const detail = await hydrateAladinItem(item);
+      const detail = await hydrateAladinItem(item, ownerId);
       resolved = { ...item, isbn: detail.isbn, isbn13: detail.isbn13 };
     }
     items.push({ ...resolved, owned: matches(resolved) });

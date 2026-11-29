@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  blob,
   index,
   integer,
   real,
@@ -210,12 +211,9 @@ export const aladinInventoryProducts = sqliteTable("aladin_inventory_product", {
   verifiedAt: integer("verified_at").notNull()
 });
 
-export const aladinBrowserConnections = sqliteTable("aladin_browser_connection", {
+export const aladinWorkerCookies = sqliteTable("aladin_worker_cookie", {
   ownerId: integer("owner_id").primaryKey().references(() => members.id, { onDelete: "cascade" }),
-  generation: text("generation").notNull(),
-  sessionId: text("session_id"),
-  ready: integer("ready").notNull().default(0),
-  createdAt: integer("created_at").notNull()
+  sealed: blob("sealed", { mode: "buffer" }).notNull()
 });
 
 export const stockRefreshRuns = sqliteTable("stock_refresh_run", {

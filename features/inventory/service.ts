@@ -325,6 +325,19 @@ export async function processNextStockRefreshJob(): Promise<boolean> {
           reason = error instanceof AppError ? error.message : "재고 조회 중 내부 오류가 발생했습니다. 잠시 후 재시도해 주세요.";
         }
       }
+      if (code === "ALADIN_COOKIE_INVALID" || code === "ALADIN_COOKIE_UNREADABLE") {
+        const message = code === "ALADIN_COOKIE_UNREADABLE"
+          ? "저장된 쿠키를 복호화할 수 없어 재고 조회를 멈췄습니다. 웹과 워커의 .aladin-worker-cookie.key 파일과 읽기 권한을 확인한 뒤 프로필에서 쿠키를 교체하고 재개해 주세요."
+          : "알라딘 로그인이 만료되어 재고 조회를 멈췄습니다. 프로필에서 쿠키를 교체한 뒤 재개해 주세요.";
+        sqlite.transaction(() => {
+          assertRunningJob(claimed.lockToken);
+          sqlite.prepare(`UPDATE stock_refresh_job SET status='PAUSED',running=0,lock_token=NULL,
+            message=?,updated_at=CURRENT_TIMESTAMP,heartbeat_at=CURRENT_TIMESTAMP WHERE id=1 AND lock_token=?`)
+            .run(message, claimed.lockToken);
+          recordStockRefreshRun();
+        }).immediate();
+        throw new LostStockJobError();
+      }
       // Fence the result, remaining targets and counters in the same commit as pause/resume.
       sqlite.transaction(() => {
         assertRunningJob(claimed.lockToken);

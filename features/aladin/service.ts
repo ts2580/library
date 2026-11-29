@@ -1,6 +1,6 @@
 import "server-only";
+import { hasWorkerCookie, workerCookieOwner } from "@/features/aladin/worker-cookie";
 import { sqlite } from "@/db";
-import { withStockBrowser, stockBrowser } from "@/features/aladin/browser-session";
 import { aladinHtml, type AladinRequestGroup } from "@/features/aladin/client";
 import { parseProductPage, parseSearchPage, parseUsedPage, changed } from "@/features/aladin/html";
 import { asIsbn13, isbn13CheckDigit, normalizedIsbn } from "@/features/aladin/item-key";
@@ -12,7 +12,7 @@ const cache = new Map<string, { until: number; value: unknown; bytes: number }>(
 const pending = new Map<string, Promise<unknown>>();
 let cacheBytes = 0;
 async function cached<T>(key: string, ttl: number, read: () => Promise<T>, fresh = false): Promise<T> {
-  if (stockBrowser.getStore()) return read();
+  if (workerCookieOwner.getStore() !== undefined) return read();
   const now = Date.now();
   for (const [k, entry] of cache) if (entry.until <= now) { cacheBytes -= entry.bytes; cache.delete(k); }
   if (!fresh && cache.has(key)) return structuredClone(cache.get(key)!.value) as T;
@@ -33,10 +33,18 @@ async function cached<T>(key: string, ttl: number, read: () => Promise<T>, fresh
   return structuredClone(await pending.get(requestKey)) as T;
 }
 
-type ReadOptions = { fresh?: boolean; group?: AladinRequestGroup };
+type ReadOptions = { fresh?: boolean; group?: AladinRequestGroup; ownerId?: number };
+
+async function readCatalogPage<T>(key: string, ttl: number, read: () => Promise<T>, options: ReadOptions) {
+  const { ownerId, group, fresh } = options;
+  if (group === "interactive" && ownerId !== undefined && hasWorkerCookie(ownerId)) {
+    return workerCookieOwner.run(ownerId, read);
+  }
+  return cached(key, ttl, read, fresh);
+}
 
 const sorts = { PublishTime: 5, Accuracy: 11, Title: 1, SalesPoint: 2, CustomerRating: 3, MyReviewCount: 4 };
-export async function searchAladinBooks(input: unknown, { fresh = false, group = "interactive" }: ReadOptions = {}): Promise<AladinSearchResult> {
+export async function searchAladinBooks(input: unknown, { fresh = false, group = "interactive", ownerId }: ReadOptions = {}): Promise<AladinSearchResult> {
   const options = aladinSearchSchema.parse(input);
   const url = new URL("https://www.aladin.co.kr/search/wsearchresult.aspx");
   const field = options.queryType === "Keyword" ? "SearchWord" : `Key${options.queryType}`;
@@ -45,21 +53,22 @@ export async function searchAladinBooks(input: unknown, { fresh = false, group =
     KeyRecentPublish: options.recentPublishFilter, OutStock: Number(options.outOfStockFilter),
     ...(options.categoryId ? { CategorySearch: options.categoryId } : {}) };
   Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, String(value)));
-  const result = await cached(`${group}:${url}`, 300_000, async () => parseSearchPage(await aladinHtml(url.toString(), group), options.page), fresh);
+  const readPage = async () => parseSearchPage(await aladinHtml(url.toString(), group), options.page);
+  const result = await readCatalogPage(`${group}:${url}`, 300_000, readPage, { ownerId, group, fresh });
   const sizes = { Big: "cover500", MidBig: "cover150", Mid: "cover150", Small: "coversum", Mini: "coversum", None: "" };
   return { ...result, items: result.items.map(item => ({ ...item, cover: options.cover === "None" ? null
     : item.cover?.replace(/\/(?:cover\d+|coversum)\//i, `/${sizes[options.cover]}/`) ?? null })) };
 }
 
-export async function getAladinProduct(itemId: string, { fresh = false, group = "interactive" }: ReadOptions = {}): Promise<AladinBookItem> {
+export async function getAladinProduct(itemId: string, { fresh = false, group = "interactive", ownerId }: ReadOptions = {}): Promise<AladinBookItem> {
   if (!/^\d+$/.test(itemId)) throw new AppError("알라딘 상품 번호가 올바르지 않습니다.", "ALADIN_INVALID_ITEM");
-  return cached(`${group}:product:${itemId}`, 86_400_000, async () => parseProductPage(
-    await aladinHtml(`https://www.aladin.co.kr/shop/wproduct.aspx?ItemId=${itemId}`, group), itemId), fresh);
+  return readCatalogPage(`${group}:product:${itemId}`, 86_400_000, async () => parseProductPage(
+    await aladinHtml(`https://www.aladin.co.kr/shop/wproduct.aspx?ItemId=${itemId}`, group), itemId), { ownerId, group, fresh });
 }
 
-export async function hydrateAladinItem(item: AladinBookItem): Promise<AladinBookItem> {
+export async function hydrateAladinItem(item: AladinBookItem, ownerId?: number): Promise<AladinBookItem> {
   if (!item.itemId) return item;
-  const detail = await getAladinProduct(item.itemId);
+  const detail = await getAladinProduct(item.itemId, { ownerId });
   const detailIsbn13 = asIsbn13(detail.isbn13 ?? detail.isbn);
   if ([item.isbn13, item.isbn].some(isbn => isbn && asIsbn13(isbn) !== detailIsbn13)) {
     throw new AppError("알라딘 상품의 ISBN이 변경되었습니다. 다시 검색해 주세요.", "ALADIN_ISBN_MISMATCH", 502);
@@ -154,7 +163,7 @@ async function verifyStockProduct(isbn: string, hint: string | null, fresh: bool
 
 async function inventoryOffers(isbn: string, link?: string | null) {
   const hint = productIdFromLink(link);
-  if (stockBrowser.getStore()) {
+  if (workerCookieOwner.getStore() !== undefined) {
     const itemId = await verifyStockProduct(isbn, hint, false);
     return { itemId, offers: await usedOffers(itemId, "inventory") };
   }
@@ -200,13 +209,15 @@ export async function lookupUsedStocks(isbnInput: string, sourceInput?: string, 
     return { successful: true, stocks, raw: { itemId, source }, partial: false };
   };
   try {
-    return await lookup().catch(error => {
-      if (ownerId !== undefined && error instanceof AppError && error.code === "ALADIN_ADULT_LOGIN_REQUIRED") {
-        const retry = withStockBrowser(ownerId, lookup);
-        if (retry) return retry;
+    if (ownerId !== undefined && hasWorkerCookie(ownerId)) {
+      try {
+        return await workerCookieOwner.run(ownerId, lookup);
+      } catch (error) {
+        if (!(error instanceof AppError) || error.code !== "ALADIN_ADULT_LOGIN_REQUIRED") throw error;
+        throw new AppError("알라딘 로그인이 필요합니다. 프로필에서 워커 쿠키를 갱신해 주세요.", error.code, error.status);
       }
-      throw error;
-    });
+    }
+    return await lookup();
   } catch (error) {
     return { successful: false, stocks: [], errorCode: error instanceof AppError ? error.code
       : error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name) ? "ALADIN_TIMEOUT"

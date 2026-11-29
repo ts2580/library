@@ -39,3 +39,35 @@ test("book-detail search links initialize the title once and preserve explicit q
   await expect(page.getByLabel("검색어", { exact: true })).toHaveValue("");
   await expect(page.locator(".search-result-card")).toHaveCount(0);
 });
+
+test("search renders the cover authorized by the saved cookie without a dedicated browser", async ({ page }) => {
+  await login(page);
+  const query = encodeURIComponent("쿠키표지검증");
+  const masked = "https://image.aladin.co.kr/img/19book_150cover.jpg";
+  const cover = "https://image.aladin.co.kr/product/1/cover500/fixture.jpg";
+  await page.route("https://image.aladin.co.kr/**", route => route.fulfill({
+    contentType: "image/png",
+    body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+cN1sAAAAASUVORK5CYII=", "base64")
+  }));
+  const apiCover = async () => (await (await page.request.get("/api/aladin/search?query=" + query)).json()).items[0].cover;
+  expect(await apiCover()).toBe(masked);
+  await page.goto("/profile");
+  await page.getByLabel("알라딘 쿠키", { exact: true }).fill("session=cover-fixture");
+  await page.getByRole("button", { name: "쿠키 저장" }).click();
+  await expect(page.getByRole("button", { name: "쿠키 삭제" })).toBeVisible();
+  try {
+    expect(await apiCover()).toBe(cover);
+    for (const route of ["/aladin/search?query=", "/products?q="]) {
+      await page.goto(route + query);
+      const image = page.getByRole("img", { name: /^쿠키 표지 테스트/ });
+      await expect(image).toHaveAttribute("src", cover);
+      await image.scrollIntoViewIfNeeded();
+      await expect.poll(() => image.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    }
+  } finally {
+    await page.goto("/profile");
+    await page.getByRole("button", { name: "쿠키 삭제" }).click();
+    await expect(page.getByRole("button", { name: "쿠키 저장" })).toBeVisible();
+  }
+  expect(await apiCover()).toBe(masked);
+});
