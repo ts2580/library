@@ -85,3 +85,5 @@ export interface BranchStockItem {
   bookLink: string | null;
   purchaseUrl: string | null;
 }
+
+export type CartSelection = { id: number; offerId: string; price: string; grade: string };

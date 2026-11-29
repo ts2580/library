@@ -1,17 +1,39 @@
 // Loaded only by isolated E2E web/worker commands.
 import { createHash } from "node:crypto";
 import { decodeHTMLStrict } from 'entities';
-import { searchPage, productPage, usedPage } from './aladin-pages.mjs';
+import { searchPage, productPage, usedPage, usedCartProduct, accountCartPage } from './aladin-pages.mjs';
 const originalFetch=globalThis.fetch, failedSearches=new Set(), products=new Map();
+const carts=new Map();
 const html=body=>new Response(body,{headers:{'content-type':'text/html; charset=utf-8'}});
 function item(isbn13){return {itemId:isbn13,isbn13,title:'갱신된 테스트 재고',author:'테스트 저자',description:'fixture',priceSales:1000,pubDate:'2026-01-01'};}
 globalThis.fetch=async function(input,init){
  const url=new URL(input instanceof Request?input.url:String(input));
  if(url.hostname!=='www.aladin.co.kr')return originalFetch(input,init);
+ const cookie=new Headers(init?.headers).get('cookie')??'';
+ if(url.pathname==='/cs_center/wcs_faq_list.aspx')return html(accountCartPage('', Boolean(cookie) && cookie!=='demo=expired'));
+ if(url.pathname==='/shop/wproduct.aspx' && url.searchParams.get('ItemId')==='9387111')return html(usedCartProduct('9387111','U000009381'));
+ if(url.pathname==='/shop/wproduct.aspx' && url.searchParams.get('ItemId')==='9387112')return html(usedCartProduct('9387112','U000009382',4200,'최상'));
+ if(url.pathname==='/shop/wbasket.aspx')return html(accountCartPage([...(carts.get(cookie)??[])],cookie.startsWith('demo=cart-')));
+ if(url.pathname==='/shop/BasketAjax.aspx'){
+  if(url.searchParams.get('method')==='standbyrequire')return Response.json({Success:'true',StandbyEnabled:'false'});
+  if(cookie.startsWith('demo=cart-') && ['U000009381','U000009382'].includes(url.searchParams.get('isbn')) && url.searchParams.get('qty')==='1'
+    && url.searchParams.get('method')==='basketaddwithexistcheck'){
+   const items=carts.get(cookie)??new Set();
+   const code=url.searchParams.get('isbn'), exists=items.has(code);
+   items.add(code); carts.set(cookie,items);
+   return Response.json({Success:'true',Canceled:'false',Exist:exists});
+  }
+  throw Error('Unexpected cart request');
+ }
  if(url.pathname==='/search/wsearchresult.aspx'){
   const query=['SearchWord','KeyTitle','KeyAuthor','KeyPublisher'].map(k=>url.searchParams.get(k)).find(Boolean)??'';
   if(query.startsWith('검색재시도검증')&&!failedSearches.has(query)){failedSearches.add(query);return html('<p>점검 중</p>');}
   const page=Number(url.searchParams.get('page')??1);
+  if(query==='쿠키표지검증'){
+   const signedIn=new Headers(init?.headers).get('cookie')==='session=cover-fixture';
+   const cover=signedIn?'https://image.aladin.co.kr/product/1/cover200/fixture.jpg':'https://image.aladin.co.kr/img/19book_150cover.jpg';
+   return html(searchPage([{...item('9788989571146'),title:'쿠키 표지 테스트',cover}]));
+  }
   if(query.startsWith('검색결과없음'))return html(searchPage([],{page,total:0}));
   if(query.startsWith('상세필터검증')){
    const expected={SearchTarget:'Foreign',SortOrder:'2',ViewRowCount:'10',KeyRecentPublish:'3',CategorySearch:'123',OutStock:'1'};
@@ -38,7 +60,9 @@ globalThis.fetch=async function(input,init){
   const id=url.searchParams.get('ItemId');return html(productPage(products.get(id)??item(id)));
  }
  if(url.pathname.toLowerCase()==='/shop/usedshop/wuseditemall.aspx'){
-  await new Promise(r=>setTimeout(r,150));return html(usedPage(url.searchParams.get('ItemId')));
+  await new Promise(r=>setTimeout(r,150));
+  const page=usedPage(url.searchParams.get('ItemId'));
+  return html(new Headers(init?.headers).get('cookie')==='demo=replacement' ? page.replaceAll('갱신 서울점','쿠키 확인점') : page);
  }
  throw new Error('Unexpected Aladin request in isolated HTML fixture');
 };

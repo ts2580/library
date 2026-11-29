@@ -44,6 +44,8 @@ describe('captured public Aladin pages',()=>{
   expect(result).toMatchObject({count:11,pages:1,privateCount:6,totals:{direct:0,store:5,private:6}});
   expect(result.offers).toHaveLength(11);
   expect(result.stocks.map(s=>s.branchName)).toEqual(['부천점','범계점','천호점','이수역점','신림점']);
+  expect(result.stocks.map(s => s.grade)).not.toContain('최상최상');
+  expect(result.stocks.map(s => s.grade)).toContain('최상');
   expect(result.stocks.every(s=>s.price==='5,300'&&s.purchaseLink?.includes('/shop/wproduct.aspx?ItemId='))).toBe(true);
  });
  it('parses real first and last pages even when they contain only marketplace sellers',()=>{

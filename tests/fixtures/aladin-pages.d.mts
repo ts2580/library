@@ -4,3 +4,6 @@ export function productPage(item: FixtureItem): string;
 export function usedPage(itemId: string, options?: { count?: number; page?: number; pages?: number; offers?: Array<{kind: "direct" | "store" | "private"; id?: string}>; totals?: {direct: number; store: number; private: number} }): string;
 export function branchPage(): string;
 export function esc(value: unknown): string;
+
+export function usedCartProduct(id: string, code: string, price?: number, grade?: string): string;
+export function accountCartPage(code: string | string[], signedIn?: boolean): string;
