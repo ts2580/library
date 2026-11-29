@@ -23,7 +23,7 @@ export async function importAladinSelection(ownerId: number, raw: unknown, manua
   const seen = new Set<string>();
   const pages = [...new Set(input.selection.map((item) => item.page))].sort((a, b) => a - b);
   for (const page of pages) {
-    const result = await searchAladinBooks({ ...input.searchOptions, query: input.query, page }, { fresh: true });
+    const result = await searchAladinBooks({ ...input.searchOptions, query: input.query, page }, { fresh: true, ownerId });
     if (result.page !== page || result.pageSize <= 0 || page > Math.min(50, Math.ceil(result.totalResults / result.pageSize))) {
       throw new AppError("선택한 검색 결과 페이지를 다시 확인해 주세요.", "STALE_SELECTION");
     }
@@ -45,7 +45,7 @@ export async function importAladinSelection(ownerId: number, raw: unknown, manua
   } else selected = orderByPublicationDate(selected);
   // Hydrate details sequentially so a large selection uses a bounded request queue.
   for (let index = 0; index < selected.length; index++) {
-    selected[index] = await hydrateAladinItem(selected[index]!);
+    selected[index] = await hydrateAladinItem(selected[index]!, ownerId);
   }
   function assertNoDuplicates() {
     const owned = getOwnedAladinIdentifiers(ownerId);

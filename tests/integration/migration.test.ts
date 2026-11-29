@@ -112,7 +112,7 @@ describe("legacy SQLite adoption", () => {
       legacy.prepare("UPDATE member SET role='USER' WHERE id=1").run();
       bootstrapDatabase(legacy);
       expect(legacy.prepare("SELECT role FROM member WHERE id=1").get()).toEqual({ role: "USER" });
-      expect(legacy.prepare("SELECT COUNT(*) AS count FROM bookshelf_migrations").get()).toEqual({ count: 12 });
+      expect(legacy.prepare("SELECT COUNT(*) AS count FROM bookshelf_migrations").get()).toEqual({ count: 14 });
     } finally { legacy.close(); }
   });
   it("fails atomically when an ownerless database has no explicitly selected owner", () => {
@@ -134,7 +134,7 @@ describe("legacy SQLite adoption", () => {
       if (version < 4) prior.exec("DROP TABLE stock_refresh_completion;");
       if (version < 5) prior.exec("DROP TABLE stock_refresh_log; DROP TABLE stock_refresh_job_target;");
       if (version < 6) prior.exec("DROP TABLE metadata_enrichment_job;");
-      prior.exec("DROP TABLE aladin_inventory_product; DROP TABLE stock_refresh_error; DROP TABLE stock_refresh_run;");
+      prior.exec("DROP TABLE aladin_worker_cookie; DROP TABLE aladin_inventory_product; DROP TABLE stock_refresh_error; DROP TABLE stock_refresh_run;");
       prior.prepare("DELETE FROM bookshelf_migrations WHERE version>?").run(version);
       prior.exec("INSERT INTO member(id,username,password_hash,role) VALUES(1,'fixture-admin','test','USER'); INSERT INTO books(id,name,owner_id) VALUES(1,'keep',1); INSERT INTO book_volumes(id,book,volume) VALUES(1,1,1); INSERT INTO branchbook(id,book,volume,price) VALUES(1,1,1,'900');");
       const before = prior.prepare("SELECT * FROM branchbook").all();
@@ -143,8 +143,21 @@ describe("legacy SQLite adoption", () => {
       expect(prior.prepare("SELECT role FROM member WHERE id=1").get()).toEqual({ role: "USER" });
       expect(prior.prepare("SELECT mode,scope_book_id FROM stock_refresh_job").get()).toEqual({ mode: "REPLACE_ALL", scope_book_id: null });
       expect(prior.prepare("SELECT run_id FROM stock_refresh_job").get()).toEqual({ run_id: null });
-      expect(prior.prepare("SELECT version FROM bookshelf_migrations ORDER BY version").all()).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }]);
+      expect(prior.prepare("SELECT version FROM bookshelf_migrations ORDER BY version").all()).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }]);
       expect(prior.prepare("SELECT * FROM stock_refresh_completion").all()).toEqual([]);
+    } finally { prior.close(); }
+  });
+  it("removes obsolete session state when upgrading a cookie-enabled database", () => {
+    const prior = new BetterSqlite3(":memory:");
+    try {
+      bootstrapDatabase(prior);
+      prior.exec(`DELETE FROM bookshelf_migrations WHERE version=14;
+        CREATE TABLE aladin_browser_connection(owner_id INTEGER PRIMARY KEY);
+        INSERT INTO member(id,username,password_hash) VALUES(1,'fixture','unused');
+        INSERT INTO aladin_worker_cookie(owner_id,sealed) VALUES(1,x'0123')`);
+      bootstrapDatabase(prior);
+      expect(prior.prepare("SELECT name FROM sqlite_master WHERE name='aladin_browser_connection'").get()).toBeUndefined();
+      expect(prior.prepare("SELECT hex(sealed) AS sealed FROM aladin_worker_cookie").get()).toEqual({ sealed: "0123" });
     } finally { prior.close(); }
   });
   it("resets a queued v7 full refresh and rebuilds only its eligible targets", () => {
@@ -164,7 +177,7 @@ describe("legacy SQLite adoption", () => {
     } finally { prior.close(); }
   });
   it("deduplicates existing inventory by parent book and normalized branch during v12 migration", () => {
-    sqlite.exec(`DROP INDEX ux_branchbook_book_branch; DELETE FROM bookshelf_migrations WHERE version=12;
+    sqlite.exec(`DROP INDEX ux_branchbook_book_branch; DELETE FROM bookshelf_migrations WHERE version>=12;
       INSERT INTO branchbook(id,book,branch,branchname,price,systemmodstamp)
         VALUES(100,1,' SEOUL ','서울','1200','2026-01-01'),(101,1,'SEOUL','서울','900','2026-02-01'),(102,1,'BUSAN','부산','800','2026-02-01');`);
     bootstrapDatabase(sqlite);
@@ -352,6 +365,22 @@ describe("stock refresh logs and selected retries", () => {
     expect(refreshLogs.getStockRefreshLogs(1, {status:"all"}).runs.at(-1)?.status).toBe("CANCELLED");
     expect(sqlite.prepare("SELECT id FROM branchbook ORDER BY id").all()).toEqual(replacement ? [] : [{ id: 2 }]);
     expect(getStockRefreshProgress(1).status).toBe(replacement ? "QUEUED" : "CANCELLED");
+  });
+  it.each([
+    ["ALADIN_COOKIE_INVALID", "만료"],
+    ["ALADIN_COOKIE_UNREADABLE", ".aladin-worker-cookie.key"]
+  ])("pauses on %s and keeps all targets for resume", async (errorCode, cause) => {
+    for (let id=1; id<=12; id++) volume(id);
+    jobs.requestStockRefresh(1);
+    vi.mocked(lookupUsedStocks).mockResolvedValue({ successful: false, stocks: [], errorCode, errorMessage: cause });
+    await jobs.processNextStockRefreshJob();
+    const paused = getStockRefreshProgress(1);
+    expect(paused).toMatchObject({ status: "PAUSED", processed: 0, fail: 0, total: 12, message: expect.stringContaining(cause) });
+    expect(sqlite.prepare("SELECT COUNT(*) n FROM stock_refresh_job_target").get()).toEqual({ n: 12 });
+    vi.mocked(lookupUsedStocks).mockResolvedValue({ successful: true, stocks: [], raw: {} });
+    jobs.changeStockPause(1, paused.runId!, "resume");
+    await jobs.processNextStockRefreshJob();
+    expect(getStockRefreshProgress(1)).toMatchObject({ status: "COMPLETED", processed: 12, fail: 0 });
   });
   it("logs a rate limited attempt and leaves unattempted failures eligible for the next retry", async () => {
     for (let id=1;id<=15;id++) { volume(id); failure(id); }

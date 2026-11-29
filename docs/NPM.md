@@ -37,6 +37,8 @@ bookshelf --help
 
 SQLite 네이티브 모듈은 설치한 운영체제·아키텍처·Node.js 버전에 맞춰 설치됩니다. 사전 빌드 바이너리가 없는 환경에는 Python 3·make·C++ 컴파일러가 필요합니다. npm 12에서는 `npm install -g --allow-scripts=better-sqlite3 @trstyq/bookshelf@4.3.0-rc.1` 또는 `npx --yes --allow-scripts=better-sqlite3 @trstyq/bookshelf@4.3.0-rc.1`로 SQLite 설치 스크립트를 허용합니다. 프로젝트에 설치할 때는 최상위 `package.json`의 `allowScripts`에 `"better-sqlite3": true`를 지정합니다. 다른 운영체제의 `node_modules`를 복사하지 않습니다.
 
+로그인한 알라딘 계정을 연동하려면 Bookshelf의 **프로필 → 알라딘 계정 연동**에 Cookie 헤더 값이나 Netscape `cookies.txt` 원문을 붙여넣고 **쿠키 저장**을 누릅니다.
+
 알라딘은 공개 페이지를 조회하며 별도 API 키가 필요 없습니다. 요청 간격과 운영·이전 절차는 [프로젝트 README](https://github.com/ts2580/library#readme)를 참고하세요.
 
 저장소에서는 `npm run package:npm`으로 현재 버전을 빌드·패키징하고 `npm run test:npm -- <tgz 경로>`로 별도 설치·웹·워커 실행을 검증합니다. 발행 대상은 `temp/npm/<버전>/trstyq-bookshelf-<버전>.tgz`이며 `npm publish <tgz 경로> --access public --tag rc`로 발행합니다.

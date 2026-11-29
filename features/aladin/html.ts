@@ -48,7 +48,7 @@ export function parseSearchPage(html: string, requestedPage: number): AladinSear
     const author = compact(metadata.split("|")[0] ?? "") || null;
     const price = box.find(".ss_p2").first().text().match(/[\d,]+/);
     items.push({ itemId, title, author, description: null, isbn: isbn?.length === 10 ? isbn : null,
-      isbn13: asIsbn13(isbn), cover: box.find("img.i_cover").first().attr("src") ?? null,
+      isbn13: asIsbn13(isbn), cover: box.find("img.front_cover").first().attr("src") || box.find("img.i_cover").first().attr("src") || null,
       priceSales: price ? integer(price[0]) : null, link: `https://www.aladin.co.kr/shop/wproduct.aspx?ItemId=${itemId}`,
       pubDate: date ? `${date[1]}-${date[2]!.padStart(2, "0")}${date[3] ? `-${date[3].padStart(2, "0")}` : ""}` : null,
       categoryName: null });
@@ -111,7 +111,7 @@ export function parseUsedPage(html: string, itemId: string, tab: 0 | 2 | 3, requ
     if (tab === 0 && (direct ? store.length > 0 || row.find(".Ere_used_store").length > 0
       : !row.find(".Ere_used_store").length || !shop || !/^\d+$/.test(shop))) changed();
     const price = row.find(".price .Ere_fs20").first().text().trim();
-    const grade = compact(row.find(".Ere_sub_top").text());
+    const grade = compact(row.find(".Ere_sub_top").first().text());
     if ((tab === 2 && !direct) || (tab === 3 && (direct || !shop || !/^\d+$/.test(shop)))
       || !purchaseLink || !new URL(purchaseLink).searchParams.get("ItemId") || !/^[\d,]+$/.test(price) || !grade) changed();
     const branchName = direct ? "알라딘 직배송" : compact(store.text()).replace(/^중고매장\s*/, "");
