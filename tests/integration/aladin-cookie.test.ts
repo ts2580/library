@@ -222,6 +222,43 @@ it("overlaps different cart writes but issues only one write per offer for concu
   expect(writes).toHaveLength(2);
 });
 
+it("refreshes due homepage sessions once, using only applicable cookies and the current schedule", async () => {
+  const { saveWorkerCookie, deleteWorkerCookie, refreshDueCookieHomes } = await import("@/features/aladin/worker-cookie");
+  const owner = 97, deleted = 98;
+  sqlite.exec("INSERT INTO member(id,username,password_hash) VALUES(97,'hourly-home','unused'),(98,'deleted-home','unused')");
+  const requests: string[] = [];
+  vi.stubGlobal("fetch", async (url: URL, init: RequestInit) => {
+    if (url.pathname === "/cs_center/wcs_faq_list.aspx") return new Response(accountCartPage(""));
+    expect(url.href).toBe("https://www.aladin.co.kr/home/welcome.aspx");
+    expect(init).toMatchObject({ cache: "no-store", redirect: "manual" });
+    requests.push(new Headers(init.headers).get("cookie")!);
+    return new Response("homepage");
+  });
+  const hour = 60 * 60 * 1000;
+  const refresh = () => refreshDueCookieHomes(new AbortController().signal);
+  const due = sqlite.prepare("UPDATE aladin_worker_cookie SET last_home_request_at=? WHERE owner_id=?");
+  await saveWorkerCookie(owner, [
+    ".aladin.co.kr\tTRUE\t/\tTRUE\t0\tsession\thome",
+    ".aladin.co.kr\tTRUE\t/shop\tTRUE\t0\tselection\tshop",
+  ].join("\n"));
+  await saveWorkerCookie(deleted, "session=deleted");
+  await refresh();
+  expect(requests).toEqual([]);
+  due.run(Date.now() - hour, owner);
+  due.run(Date.now() - hour, deleted);
+  deleteWorkerCookie(deleted);
+  await Promise.all([refresh(), refresh()]);
+  await refresh();
+  expect(requests).toEqual(["session=home"]);
+  due.run(Date.now() - hour, owner);
+  await saveWorkerCookie(owner, "session=replaced");
+  await refresh();
+  expect(requests).toHaveLength(1);
+  due.run(Date.now() - hour, owner);
+  await refresh();
+  expect(requests).toEqual(["session=home", "session=replaced"]);
+});
+
 it("propagates a fallback login check's 429 and shares Retry-After with subsequent inventory requests", async () => {
   const { saveWorkerCookie, workerCookieOwner } = await import("@/features/aladin/worker-cookie");
   const { aladinHtml } = await import("@/features/aladin/client");

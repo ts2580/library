@@ -6,7 +6,7 @@ import { rebuildSummaryStatements, resetQueuedInventory } from "@/db/inventory";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 
-const BOOTSTRAP_VERSION = 14;
+const BOOTSTRAP_VERSION = 15;
 
 type Database = BetterSqlite3.Database;
 
@@ -467,6 +467,11 @@ export function bootstrapDatabase(sqlite: Database): void {
     if (!isApplied(14)) {
       sqlite.exec("DROP TABLE IF EXISTS aladin_browser_connection");
       sqlite.prepare("INSERT INTO bookshelf_migrations(version, applied_at, backup_path) VALUES (14, ?, ?)")
+        .run(new Date().toISOString(), backup);
+    }
+    if (!isApplied(15)) {
+      ensureColumn(sqlite, "aladin_worker_cookie", "last_home_request_at INTEGER NOT NULL DEFAULT 0");
+      sqlite.prepare("INSERT INTO bookshelf_migrations(version, applied_at, backup_path) VALUES (15, ?, ?)")
         .run(new Date().toISOString(), backup);
     }
   });

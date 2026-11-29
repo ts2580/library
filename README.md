@@ -2,11 +2,11 @@
 
 도서·권 관리, 알라딘 검색·등록, 직배송·우주점 중고 재고 조회를 제공하는 책장입니다. Next.js·React·TypeScript·Drizzle·SQLite를 사용합니다.
 
-**릴리스 후보 4.3.0-rc.1** · [RC 변경 내용과 업데이트 안내](docs/RELEASE_4.3.0-rc.1.md)
+**릴리스 후보 4.4.0-rc.1** · [시간별 워커 조회 및 업데이트 안내](docs/RELEASE_4.4.0-rc.1.md)
 
-**정식 버전 4.2.0** · [변경 내용](docs/RELEASE_4.2.0.md) · [GitHub Release](https://github.com/ts2580/library/releases/tag/v4.2.0)
+**정식 버전 4.3.0** · [변경 내용](docs/RELEASE_4.3.0.md) · [GitHub Release](https://github.com/ts2580/library/releases/tag/v4.3.0)
 
-4.0.0부터 종료된 알라딘 OpenAPI 대신 공개 페이지를 사용합니다. 4.2.0은 재고 갱신 일시중지·작업별 실패 관리, 같은 책·지점 재고 중복 방지를 추가합니다. API 키는 필요하지 않습니다.
+4.3.0에서는 프로필에 알라딘 쿠키를 저장해 로그인 상품을 조회하고, 지점 재고에서 중고 매물 한 권을 장바구니에 담을 수 있습니다. 웹과 워커만 실행하면 됩니다.
 
 ## 주요 기능
 
@@ -54,7 +54,7 @@ npm run worker
 docker compose up -d --build
 ```
 
-기존 `Bookshelf-next`·`Bookshelf` 볼륨을 사용하는 설치는 [발행용 Compose](docker-compose.release.yml)를 사용합니다. 이 브랜치의 Compose는 RC 이미지 `trstyq/bookshelf:4.3.0-rc.1`을 지정합니다. 아래 명령은 RC 이미지 발행 후 실행합니다. 다른 버전을 선택하려면 `.env`의 `BOOKSHELF_IMAGE`를 지정합니다.
+기존 `Bookshelf-next`·`Bookshelf` 볼륨을 사용하는 설치는 [발행용 Compose](docker-compose.release.yml)를 사용합니다. 이 RC의 기본 이미지는 `trstyq/bookshelf:4.4.0-rc.1`입니다. 다른 버전을 선택하려면 `.env`의 `BOOKSHELF_IMAGE`를 지정합니다.
 
 업데이트 전 DB·표지를 백업하고 기존 `.env`와 실제 볼륨 이름을 확인합니다. 기존 웹·워커를 종료한 뒤 같은 버전으로 함께 교체합니다.
 
@@ -76,6 +76,8 @@ Java에서 아직 이전하지 않았다면 [ca2 이전용 이미지와 안내](
 2. Bookshelf의 **프로필 → 알라딘 계정 연동 → 알라딘 쿠키**에 붙여넣습니다. 입력 형식은 한 줄짜리 Cookie 헤더 값(예: `name=value; pref="compact"`) 또는 **Netscape HTTP Cookie File** 형식의 `cookies.txt` 원문입니다. JSON 내보내기는 지원하지 않습니다.
 3. **쿠키 저장**을 누르고 **쿠키가 저장되어 있습니다.** 표시를 확인합니다. 앱이 알라딘 로그인 상태를 확인한 뒤 계정별로 암호화해 저장합니다. 웹과 워커는 같은 데이터 경로에서 쿠키와 암호화 키를 읽습니다.
 4. 로그인한 계정으로 상품을 검색할 수 있습니다. 관리자는 **지점 재고**에서 조회하고 재고 카드의 **장바구니 담기**로 선택한 매물 한 권을 담을 수 있습니다.
+
+워커는 쿠키를 저장하거나 교체한 뒤 한 시간이 지나면 해당 계정의 쿠키로 알라딘 메인 페이지를 조회하고, 이후 한 시간 간격으로 조회합니다. 쿠키를 삭제하면 정기 조회도 중단됩니다.
 
 로그인이 만료되면 새 쿠키를 같은 입력란에 붙여넣고 **쿠키 교체**를 누릅니다. 일시중지된 갱신은 **지점 재고**에서 재개합니다. 연동을 해제하려면 프로필에서 **쿠키 삭제**를 누릅니다. 데이터를 옮길 때는 DB와 같은 데이터 디렉터리의 `.aladin-worker-cookie.key`도 함께 보관하세요.
 
@@ -110,7 +112,7 @@ ALADIN_MAX_BACKOFF_MS=30000
 
 ## 데이터와 검증
 
-로컬 데이터 루트는 `data/`, Docker 내부는 `/data`입니다. DB·표지·업로드·백업·`active-migration.json`을 함께 유지합니다. 이전 기록이 있으면 같은 루트의 `migrations/handover-*`를 사용합니다. 이 브랜치는 DB 스키마 14를 사용하며 앱 시작 시 백업을 만든 뒤 기존 스키마를 순차 갱신합니다.
+로컬 데이터 루트는 `data/`, Docker 내부는 `/data`입니다. DB·표지·업로드·백업·`active-migration.json`을 함께 유지합니다. 이전 기록이 있으면 같은 루트의 `migrations/handover-*`를 사용합니다. 앱 시작 시 백업을 만든 뒤 기존 스키마를 순차 갱신합니다. 스키마 15부터 계정별 메인 페이지 조회 시각을 저장합니다.
 
 ```bash
 npm run verify:source
@@ -123,9 +125,9 @@ npm run db:verify
 단위·통합·Playwright 검사는 임시 DB·계정과 알라딘 HTML fixture를 사용합니다. Playwright는 `25648` 웹과 별도 워커를 시작합니다. `db:verify`는 설정된 실제 DB를 대상으로 bootstrap과 무결성 검사를 수행합니다.
 
 ```bash
-docker build -t bookshelf:4.3.0-rc.1-local .
-npm run test:docker -- bookshelf:4.3.0-rc.1-local
-CLEANUP_DOCKER_IMAGE=bookshelf:4.3.0-rc.1-local npm run test:cleanup:docker
+docker build -t bookshelf:4.4.0-rc.1-local .
+npm run test:docker -- bookshelf:4.4.0-rc.1-local
+CLEANUP_DOCKER_IMAGE=bookshelf:4.4.0-rc.1-local npm run test:cleanup:docker
 ```
 
 Docker 검사는 격리된 컨테이너·볼륨을 사용합니다. 관리자 원본 정리 API, 데이터·백업 보존과 인증된 표지 접근도 검증합니다.

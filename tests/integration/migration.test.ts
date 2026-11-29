@@ -112,7 +112,7 @@ describe("legacy SQLite adoption", () => {
       legacy.prepare("UPDATE member SET role='USER' WHERE id=1").run();
       bootstrapDatabase(legacy);
       expect(legacy.prepare("SELECT role FROM member WHERE id=1").get()).toEqual({ role: "USER" });
-      expect(legacy.prepare("SELECT COUNT(*) AS count FROM bookshelf_migrations").get()).toEqual({ count: 14 });
+      expect(legacy.prepare("SELECT COUNT(*) AS count FROM bookshelf_migrations").get()).toEqual({ count: 15 });
     } finally { legacy.close(); }
   });
   it("fails atomically when an ownerless database has no explicitly selected owner", () => {
@@ -143,7 +143,7 @@ describe("legacy SQLite adoption", () => {
       expect(prior.prepare("SELECT role FROM member WHERE id=1").get()).toEqual({ role: "USER" });
       expect(prior.prepare("SELECT mode,scope_book_id FROM stock_refresh_job").get()).toEqual({ mode: "REPLACE_ALL", scope_book_id: null });
       expect(prior.prepare("SELECT run_id FROM stock_refresh_job").get()).toEqual({ run_id: null });
-      expect(prior.prepare("SELECT version FROM bookshelf_migrations ORDER BY version").all()).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }]);
+      expect(prior.prepare("SELECT version FROM bookshelf_migrations ORDER BY version").all()).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }]);
       expect(prior.prepare("SELECT * FROM stock_refresh_completion").all()).toEqual([]);
     } finally { prior.close(); }
   });
@@ -151,13 +151,14 @@ describe("legacy SQLite adoption", () => {
     const prior = new BetterSqlite3(":memory:");
     try {
       bootstrapDatabase(prior);
-      prior.exec(`DELETE FROM bookshelf_migrations WHERE version=14;
+      prior.exec(`DELETE FROM bookshelf_migrations WHERE version>=14;
+        ALTER TABLE aladin_worker_cookie DROP COLUMN last_home_request_at;
         CREATE TABLE aladin_browser_connection(owner_id INTEGER PRIMARY KEY);
         INSERT INTO member(id,username,password_hash) VALUES(1,'fixture','unused');
         INSERT INTO aladin_worker_cookie(owner_id,sealed) VALUES(1,x'0123')`);
       bootstrapDatabase(prior);
       expect(prior.prepare("SELECT name FROM sqlite_master WHERE name='aladin_browser_connection'").get()).toBeUndefined();
-      expect(prior.prepare("SELECT hex(sealed) AS sealed FROM aladin_worker_cookie").get()).toEqual({ sealed: "0123" });
+      expect(prior.prepare("SELECT hex(sealed) AS sealed, last_home_request_at AS lastRequest FROM aladin_worker_cookie").get()).toEqual({ sealed: "0123", lastRequest: 0 });
     } finally { prior.close(); }
   });
   it("resets a queued v7 full refresh and rebuilds only its eligible targets", () => {
