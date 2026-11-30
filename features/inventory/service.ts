@@ -7,7 +7,7 @@ import { logger } from "@/lib/logger";
 import { AladinRateLimitError, inventoryRequestCheck } from "@/features/aladin/client";
 import { lookupUsedStocks } from "@/features/aladin/service";
 import { isbn13Schema } from "@/features/aladin/validation";
-import { normalizedBranch, stockIdentity, uniqueStocks } from "@/features/inventory/stock-identity";
+import { stockIdentity, uniqueStocks } from "@/features/inventory/stock-identity";
 import { getFailedStockVolumeIds, recordStockRefreshResult, recordStockRefreshRun } from "@/features/inventory/refresh-log";
 import type { AladinBranchStock } from "@/features/aladin/types";
 
@@ -222,11 +222,9 @@ function saveStocks(lockToken: string, ownerId: number, target: RefreshTarget, s
       INSERT INTO branchbook(booklink, purchaseurl, branch, uuid, volume, name, price, branchname, grade, book, book_volume_id, systemmodstamp)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
     `);
-    const offers = uniqueStocks(target.bookId, stocks);
+    const offers = uniqueStocks(target.id, stocks);
     for (const stock of offers) {
-      sqlite.prepare("DELETE FROM branchbook WHERE book=? AND COALESCE(NULLIF(TRIM(branch), ''), '')=?")
-        .run(target.bookId, normalizedBranch(stock.branch));
-      insert.run(stock.bookLink, stock.purchaseLink, stock.branch, stockIdentity(target.bookId, stock), target.seq ?? 0,
+      insert.run(stock.bookLink, stock.purchaseLink, stock.branch, stockIdentity(target.id, stock), target.seq ?? 0,
         target.name ?? stock.title ?? "", stock.price, stock.branchName, stock.grade, target.bookId, target.id);
     }
     recordStockRefreshResult(lockToken, ownerId, target, stocks.length
@@ -276,7 +274,7 @@ function failJob(lockToken: string, total: number, processed: number, success: n
   }).immediate();
 }
 
-export async function processNextStockRefreshJob(): Promise<boolean> {
+export async function processNextStockRefreshJob(betweenBatches?: () => Promise<void>): Promise<boolean> {
   const claimed = claimStockJob();
   if (!claimed) return false;
   let { processed, success, empty, fail } = claimed;
@@ -361,8 +359,9 @@ export async function processNextStockRefreshJob(): Promise<boolean> {
     let next = 0;
     let stopped = false;
     let stopReason: unknown;
+    let batchEnd = targets.length;
     async function consume() {
-      while (!stopped && next < targets.length) {
+      while (!stopped && next < batchEnd) {
         const target = targets[next++]!;
         try { await refreshTarget(target); }
         catch (error) {
@@ -372,8 +371,15 @@ export async function processNextStockRefreshJob(): Promise<boolean> {
     }
     // Drain in-flight lookups before finalizing the job. Late results remain fenced
     // by the same lock token after cancellation or replacement with another run.
-    await Promise.all(Array.from({length: Math.min(STOCK_REFRESH_CONCURRENCY, targets.length)}, () => consume()));
-    if (stopped) throw stopReason;
+    while (next < targets.length) {
+      batchEnd = betweenBatches ? Math.min(next + STOCK_REFRESH_CONCURRENCY, targets.length) : targets.length;
+      await Promise.all(Array.from({ length: Math.min(STOCK_REFRESH_CONCURRENCY, batchEnd - next) }, consume));
+      if (stopped) throw stopReason;
+      if (next < targets.length && betweenBatches) {
+        await betweenBatches();
+        assertRunningJob(claimed.lockToken);
+      }
+    }
     completeJob(claimed.lockToken, total, processed, success, empty, fail, bookScoped);
   } catch (error) {
     if (error instanceof LostStockJobError) {
