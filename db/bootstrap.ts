@@ -6,7 +6,7 @@ import { rebuildSummaryStatements, resetQueuedInventory } from "@/db/inventory";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 
-const BOOTSTRAP_VERSION = 15;
+const BOOTSTRAP_VERSION = 16;
 
 type Database = BetterSqlite3.Database;
 
@@ -213,6 +213,10 @@ function upgradeLegacySchema(sqlite: Database): void {
     sqlite.prepare("UPDATE member SET role = 'ADMIN' WHERE id = ? AND role = 'USER'").run(owner.id);
   }
 
+  linkUnambiguousStockVolumes(sqlite);
+}
+
+function linkUnambiguousStockVolumes(sqlite: Database): void {
   const candidates = sqlite.prepare(`
     SELECT bb.id AS branchBookId, MIN(bv.id) AS volumeId, COUNT(bv.id) AS matchCount
     FROM branchbook bb
@@ -440,20 +444,7 @@ export function bootstrapDatabase(sqlite: Database): void {
         .run(new Date().toISOString(), backup);
     }
     if (!isApplied(12)) {
-      sqlite.exec(`
-        DELETE FROM branchbook WHERE id IN (
-          SELECT id FROM (
-            SELECT id, ROW_NUMBER() OVER (
-              PARTITION BY book, COALESCE(NULLIF(TRIM(branch), ''), '')
-              ORDER BY COALESCE(systemmodstamp, '' ) DESC, id DESC
-            ) AS row_number
-            FROM branchbook WHERE book IS NOT NULL
-          ) WHERE row_number > 1
-        );
-        CREATE UNIQUE INDEX IF NOT EXISTS ux_branchbook_book_branch
-          ON branchbook(book, COALESCE(NULLIF(TRIM(branch), ''), ''));
-      `);
-      rebuildSummaryStatements(sqlite);
+      // Superseded by v16. Preserve all legacy offers when upgrading directly.
       sqlite.prepare("INSERT INTO bookshelf_migrations(version, applied_at, backup_path) VALUES (12, ?, ?)")
         .run(new Date().toISOString(), backup);
     }
@@ -472,6 +463,17 @@ export function bootstrapDatabase(sqlite: Database): void {
     if (!isApplied(15)) {
       ensureColumn(sqlite, "aladin_worker_cookie", "last_home_request_at INTEGER NOT NULL DEFAULT 0");
       sqlite.prepare("INSERT INTO bookshelf_migrations(version, applied_at, backup_path) VALUES (15, ?, ?)")
+        .run(new Date().toISOString(), backup);
+    }
+    if (!isApplied(16)) {
+      sqlite.exec(`DROP INDEX IF EXISTS ux_branchbook_book_branch;
+        CREATE INDEX IF NOT EXISTS idx_branchbook_volume_branch ON branchbook(book_volume_id, branch);
+        CREATE TABLE IF NOT EXISTS worker_heartbeat (
+          id INTEGER PRIMARY KEY CHECK(id=1), seen_at TEXT NOT NULL, running INTEGER NOT NULL
+        )`);
+      linkUnambiguousStockVolumes(sqlite);
+      rebuildSummaryStatements(sqlite);
+      sqlite.prepare("INSERT INTO bookshelf_migrations(version, applied_at, backup_path) VALUES (16, ?, ?)")
         .run(new Date().toISOString(), backup);
     }
   });

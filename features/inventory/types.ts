@@ -86,4 +86,12 @@ export interface BranchStockItem {
   purchaseUrl: string | null;
 }
 
+export type StockOffer = Pick<BranchStockItem, "id" | "branch" | "grade" | "price" | "bookLink" | "purchaseUrl">;
+
 export type CartSelection = { id: number; offerId: string; price: string; grade: string };
+
+export interface WorkerStatusSnapshot {
+  online: boolean;
+  lastSeen: string | null;
+  waitingSeconds: number | null;
+}

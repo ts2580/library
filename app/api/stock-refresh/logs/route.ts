@@ -1,8 +1,8 @@
 import { requireApiAdmin } from "@/features/auth/authorization";
 import { getStockRefreshProgress } from "@/features/inventory/queries";
-import { getStockRefreshLogs, getStockRunDetail } from "@/features/inventory/refresh-log";
+import { deleteStockRun, getStockRefreshLogs, getStockRunDetail } from "@/features/inventory/refresh-log";
 import { AppError } from "@/lib/errors";
-import { jsonError } from "@/lib/http";
+import { assertSameOrigin, jsonError } from "@/lib/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,5 +37,16 @@ export async function GET(request: Request) {
     const logs = runId ? getStockRunDetail(user.id, runId, page)
       : getStockRefreshLogs(user.id, { page, status: params.get("status") === "failed" ? "failed" : "all" });
     return Response.json({ logs, progress: getStockRefreshProgress(user.id) }, { headers });
+  } catch (error) { return jsonError(error); }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    assertSameOrigin(request);
+    const user = await requireApiAdmin();
+    const runId = new URL(request.url).searchParams.get("runId");
+    if (!runId) throw new AppError("삭제할 작업을 선택해 주세요.");
+    deleteStockRun(user.id, runId);
+    return new Response(null, { status: 204 });
   } catch (error) { return jsonError(error); }
 }
