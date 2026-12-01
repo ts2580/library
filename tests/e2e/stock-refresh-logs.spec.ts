@@ -164,3 +164,22 @@ test("unresolved failures link directly to ISBN stock search without resolving t
     expect(db.prepare("SELECT COUNT(*) n FROM stock_refresh_log WHERE owner_id=?").get(owner)).toEqual({n:1});
   });
 });
+
+test("deletes only the confirmed historical run and retains its pending retry", async ({ page }, testInfo) => {
+  await withLogs(page, `delete-history-${testInfo.project.name}`, async (db, owner, volumes) => {
+    seedRunError(db, owner, "delete-history", volumes[0]!);
+    await page.goto("/inventory/logs?runId=delete-history");
+    const remove = page.getByRole("button", { name: "작업 기록 삭제" });
+    page.once("dialog", dialog => dialog.dismiss());
+    await remove.click();
+    await expect(page.getByTestId("stock-log-entry")).toHaveCount(1);
+    page.once("dialog", dialog => dialog.accept());
+    await remove.click();
+    await expect(page).toHaveURL(/\/inventory\/logs$/);
+    await expect(page.getByText("아직 작업 기록이 없습니다.")).toBeVisible();
+    expect(db.prepare("SELECT id FROM stock_refresh_error WHERE run_id='delete-history'").all()).toEqual([]);
+    await page.goto("/inventory");
+    await expect(page.getByRole("button", { name: "실패 건 재시도 (1)" })).toBeEnabled();
+    await expect(page.getByLabel("워커 상태")).toContainText("워커 동작 중");
+  });
+});

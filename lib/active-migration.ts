@@ -24,7 +24,7 @@ export function resolveDataPaths(cwd: string, directory = "./data", database?: s
   const active = databasePath === defaultDatabase ? activeMigrationPaths(dataRoot) : null;
   if (!active && databasePath === defaultDatabase && dataRoot === path.join(cwd, "data")
       && ["active-migration.json", "bookshelf.sqlite"].some((name) => fs.existsSync(path.join(cwd, "next", "data", name)))) {
-    throw new Error("Move next/data to the root data directory before starting Bookshelf. See docs/ONE_CLICK_MIGRATION.md.");
+    throw new Error("Move next/data to the root data directory before starting Bookshelf. See https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/ONE_CLICK_MIGRATION.md.");
   }
   return { dataRoot, databasePath: active?.databasePath ?? databasePath, dataDir: active?.dataDir ?? dataRoot };
 }

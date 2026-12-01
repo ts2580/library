@@ -70,6 +70,10 @@ export function StockRefreshLogs({ initial, runId }: { initial: Snapshot; runId?
       try {
         const response = await apiFetch(`/api/stock-refresh/logs?page=${page}${runId ? `&runId=${encodeURIComponent(runId)}` : ""}`, { cache: "no-store", signal: controller.signal }, { reportError: false });
         if (stopped || currentRevision !== requestRevision.current) return;
+        if (runId && response.status === 404) {
+          window.location.replace("/inventory/logs");
+          return;
+        }
         if ([401, 403].includes(response.status)) { setUnavailable(true); throw new Error("로그인 또는 접근 권한을 확인할 수 없습니다. 다시 로그인해 주세요."); }
         const body = await response.json() as Snapshot & { message?: string };
         if (!response.ok) throw new Error(body.message ?? "갱신 로그를 조회하지 못했습니다.");
@@ -129,6 +133,22 @@ export function StockRefreshLogs({ initial, runId }: { initial: Snapshot; runId?
     }
   }
 
+  async function deleteRun() {
+    if (!runId || mutating.current || !window.confirm("이 작업 기록과 상세 오류 내역을 삭제할까요?")) return;
+    mutating.current = true;
+    setBusy(true); setError(""); requestRevision.current++;
+    try {
+      const response = await apiFetch(`/api/stock-refresh/logs?runId=${encodeURIComponent(runId)}`, {
+        method: "DELETE", signal: AbortSignal.timeout(15000)
+      }, { reportError: false });
+      if (!response.ok) throw new Error((await response.json()).message ?? "기록 삭제에 실패했습니다.");
+      window.location.replace("/inventory/logs");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "기록 삭제에 실패했습니다.");
+      mutating.current = false; setBusy(false); setRevision(current => current + 1);
+    }
+  }
+
   const eligible = [...new Set(logs.items.filter(item => item.retryable).map(item => item.volumeId))];
   const checked = selected.filter(id => eligible.includes(id));
   function toggle(id: number) { setSelected(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]); }
@@ -158,6 +178,8 @@ export function StockRefreshLogs({ initial, runId }: { initial: Snapshot; runId?
           <button className="button" disabled={disabled || !logs.pendingFailures} onClick={() => void mutate()}>에러 일괄 재시도 ({logs.pendingFailures})</button>
           <a className="button button-secondary" download href={`/api/stock-refresh/logs?${detailQuery}&format=csv`}>CSV 다운로드</a>
           <a className="button button-secondary" download href={`/api/stock-refresh/logs?${detailQuery}&format=json`}>JSON 다운로드</a>
+          {!["QUEUED","RUNNING","PAUSED"].includes(run.status) &&
+            <button className="button button-danger-outline" disabled={busy || unavailable} onClick={() => void deleteRun()}>작업 기록 삭제</button>}
         </div>
       </section>
       <div className="section-heading"><h2>오류 내역 {logs.total}건</h2><span className="muted">미해결 실패 {logs.pendingFailures}권</span></div>

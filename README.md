@@ -2,13 +2,13 @@
 
 도서·권 관리, 알라딘 검색·등록, 직배송·우주점 중고 재고 조회를 제공하는 책장입니다. Next.js·React·TypeScript·Drizzle·SQLite를 사용합니다.
 
-**정식 버전 4.3.0** · [변경 내용](docs/RELEASE_4.3.0.md) · [GitHub Release](https://github.com/ts2580/library/releases/tag/v4.3.0)
+**정식 버전 4.4.0** · [변경 내용과 업데이트 안내](https://github.com/ts2580/library/releases/tag/v4.4.0)
 
-4.3.0에서는 프로필에 알라딘 쿠키를 저장해 로그인 상품을 조회하고, 지점 재고에서 중고 매물 한 권을 장바구니에 담을 수 있습니다. 웹과 워커만 실행하면 됩니다.
+지점 재고에서 권마다 중고 매물의 등급과 가격을 비교하고 구매하거나 장바구니에 담을 매물을 선택할 수 있습니다. 같은 화면에서 워커의 마지막 신호와 내 작업의 최장 대기 시간도 확인할 수 있습니다.
 
 ## 주요 기능
 
-npm 설치·실행은 [@trstyq/bookshelf 사용 방법](docs/NPM.md)을 참고하세요.
+npm 설치·실행은 [@trstyq/bookshelf 사용 방법](npm/README.md)을 참고하세요.
 
 - 계정별 도서·권 관리, 카테고리, 표지 업로드, 구매 여부 및 외전 관리
 - 책장 일반 검색과 개별 권 상세 검색, ISBN 없는 권의 제목·저자 검색
@@ -31,7 +31,7 @@ npm run dev:all
 
 `http://localhost:25647`에서 접속합니다. 웹·워커가 함께 실행되며 코드 변경을 감지합니다. `Ctrl+C`로 함께 종료하고, 포트는 `PORT=25649 npm run dev:all`처럼 바꿉니다. 개별 실행은 `npm run dev`와 `npm run worker:dev`입니다.
 
-신규 설치는 `.env`에 `REGISTRATION=true`를 설정하고 `/signup`에서 첫 관리자 계정을 만든 뒤 `false`로 되돌립니다. 기존 설치는 원래 계정과 설정을 사용합니다. 예전 `next/` 디렉터리에서 실행하던 설치는 [데이터 이동 절차](docs/ONE_CLICK_MIGRATION.md#이전-완료한-로컬-실행)를 먼저 따릅니다.
+신규 설치는 `.env`에 `REGISTRATION=true`를 설정하고 `/signup`에서 첫 관리자 계정을 만든 뒤 `false`로 되돌립니다. 기존 설치는 원래 계정과 설정을 사용합니다. 예전 `next/` 디렉터리에서 실행하던 설치는 [데이터 이동 절차](https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/ONE_CLICK_MIGRATION.md#이전-완료한-로컬-실행)를 먼저 따릅니다.
 
 프로덕션 실행은 빌드 후 웹·워커를 각각 시작합니다.
 
@@ -52,7 +52,7 @@ npm run worker
 docker compose up -d --build
 ```
 
-기존 `Bookshelf-next`·`Bookshelf` 볼륨을 사용하는 설치는 [발행용 Compose](docker-compose.release.yml)를 사용합니다. 기본 이미지는 `trstyq/bookshelf:4.3.0`입니다. 다른 버전을 선택하려면 `.env`의 `BOOKSHELF_IMAGE`를 지정합니다.
+기존 `Bookshelf-next`·`Bookshelf` 볼륨을 사용하는 설치는 [발행용 Compose](docker-compose.release.yml)를 사용합니다. 기본 이미지는 `trstyq/bookshelf:4.4.0`입니다. 다른 버전을 선택하려면 `.env`의 `BOOKSHELF_IMAGE`를 지정합니다.
 
 업데이트 전 DB·표지를 백업하고 기존 `.env`와 실제 볼륨 이름을 확인합니다. 기존 웹·워커를 종료한 뒤 같은 버전으로 함께 교체합니다.
 
@@ -66,14 +66,16 @@ docker compose -f docker-compose.release.yml up -d
 - 일회성 `permissions` 서비스만 root로 실행해 기존 볼륨의 소유권을 맞춥니다. 심볼릭 링크 대상은 따라가지 않습니다.
 - 컨테이너 웹 포트는 `25647`, 호스트 포트는 `SERVER_PORT`로 지정합니다. 이미지나 볼륨 설정을 바꾼 뒤에는 컨테이너를 재생성합니다.
 
-Java에서 아직 이전하지 않았다면 [ca2 이전용 이미지와 안내](https://github.com/ts2580/library/releases/tag/v3.0.0-ca2)를 먼저 사용합니다. 현재 앱은 Java·Gradle·이전용 실행기를 포함하지 않습니다. 기존 설치의 상세 경로·원본 정리·호환 안내는 [이전·전환 문서](docs/ONE_CLICK_MIGRATION.md)에 있습니다.
+Java에서 아직 이전하지 않았다면 [ca2 이전용 이미지와 안내](https://github.com/ts2580/library/releases/tag/v3.0.0-ca2)를 먼저 사용합니다. 현재 앱은 Java·Gradle·이전용 실행기를 포함하지 않습니다. 기존 설치의 상세 경로·원본 정리·호환 안내는 [이전·전환 문서](https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/ONE_CLICK_MIGRATION.md)에 있습니다.
 
 ## 알라딘 계정 연동
 
 1. 본인 브라우저에서 `www.aladin.co.kr`에 로그인합니다. 개발자 도구의 **네트워크(Network)** 탭을 연 상태에서 페이지를 새로고침하고, 알라딘 문서 요청의 **요청 헤더(Request Headers) → Cookie** 값을 복사합니다.
 2. Bookshelf의 **프로필 → 알라딘 계정 연동 → 알라딘 쿠키**에 붙여넣습니다. 입력 형식은 한 줄짜리 Cookie 헤더 값(예: `name=value; pref="compact"`) 또는 **Netscape HTTP Cookie File** 형식의 `cookies.txt` 원문입니다. JSON 내보내기는 지원하지 않습니다.
 3. **쿠키 저장**을 누르고 **쿠키가 저장되어 있습니다.** 표시를 확인합니다. 앱이 알라딘 로그인 상태를 확인한 뒤 계정별로 암호화해 저장합니다. 웹과 워커는 같은 데이터 경로에서 쿠키와 암호화 키를 읽습니다.
-4. 로그인한 계정으로 상품을 검색할 수 있습니다. 관리자는 **지점 재고**에서 조회하고 재고 카드의 **장바구니 담기**로 선택한 매물 한 권을 담을 수 있습니다.
+4. 로그인한 계정으로 상품을 검색할 수 있습니다. 관리자는 **지점 재고**에서 권별·지점별 최저가를 확인할 수 있습니다. 한 카드에 매물이 여러 개면 **구매** 또는 **장바구니 담기**를 눌러 등급과 가격을 확인하고 한 매물을 선택합니다. 같은 등급의 매물도 상품번호로 구분합니다.
+
+워커는 쿠키를 저장하거나 교체한 뒤 한 시간이 지나면 해당 계정의 쿠키로 알라딘 메인 페이지를 조회하고, 이후 한 시간 간격으로 조회합니다. 쿠키를 삭제하면 정기 조회도 중단됩니다.
 
 로그인이 만료되면 새 쿠키를 같은 입력란에 붙여넣고 **쿠키 교체**를 누릅니다. 일시중지된 갱신은 **지점 재고**에서 재개합니다. 연동을 해제하려면 프로필에서 **쿠키 삭제**를 누릅니다. 데이터를 옮길 때는 DB와 같은 데이터 디렉터리의 `.aladin-worker-cookie.key`도 함께 보관하세요.
 
@@ -98,17 +100,17 @@ ALADIN_INITIAL_BACKOFF_MS=2000
 ALADIN_MAX_BACKOFF_MS=30000
 ```
 
-재고 갱신은 최대 10권 병렬입니다. 웹·워커 HTTP 동시 요청 한도 10건 중 8건은 재고 검색에, 2건은 알라딘 검색·책 추가·장바구니에 배정합니다. DB당 워커는 하나만 실행하고 웹·워커가 같은 호스트의 로컬 데이터 경로를 공유해야 합니다. 실행 중 SQLite 게이트 파일을 삭제하지 않습니다.
+지점 재고 화면에 워커의 마지막 신호 시각과 내 작업의 최장 대기 시간이 표시됩니다. 워커는 재고를 최대 10권씩 병렬 조회하고, 묶음 사이에 대기 중인 표지 ZIP 복원 한 건과 책 한 종의 정보 보강을 처리합니다. 웹·워커 HTTP 동시 요청 한도 10건 중 8건은 재고 검색에, 2건은 알라딘 검색·책 추가·장바구니에 배정합니다. DB당 워커는 하나만 실행하고 웹·워커가 같은 호스트의 로컬 데이터 경로를 공유해야 합니다. 실행 중 SQLite 게이트 파일을 삭제하지 않습니다.
 
-전체 중고 목록에서 **알라딘 직배송·이 광활한 우주점**의 온라인 판매 상품만 수집합니다. 개인·전문 판매자, 방문 구매 전용 재고·매장 실물 부수는 포함하지 않습니다. 구조 변경·접근 거절·타임아웃·부분 조회 실패 시 기존 재고를 유지하고, 정상적인 0건 확인 시 전체·선택 갱신의 해당 권 재고만 비웁니다. 책 상세의 추가 검색은 기존 재고·가격을 유지하며 새 상품만 더합니다.
+전체 중고 목록에서 **알라딘 직배송·이 광활한 우주점**의 온라인 판매 상품만 수집합니다. 개인·전문 판매자, 방문 구매 전용 재고·매장 실물 부수는 포함하지 않습니다. 각 매물은 해당 권에 연결되며, 지점의 표시 가격 합계에는 권마다 가장 저렴한 매물 한 건을 반영합니다. 이전 버전이 한 매물만 저장했던 권은 재고를 다시 조회하면 현재 검색되는 매물이 채워집니다.
 
-갱신 요청을 받으면 전체·책별·선택 대상의 기존 재고를 즉시 지웁니다. 성공한 조회는 새 결과를 저장하며 실패는 조회 작업의 기록에 연결됩니다. **지점 재고**에서 작업을 일시중지·재개하고, **재고 → 갱신 로그 → 작업 기록**의 상세에서 오류를 확인해 일괄 재시도하거나 CSV·JSON으로 내려받을 수 있습니다. 오류 안내는 로그인할 때 한 번만 표시됩니다.
+갱신 요청을 받으면 전체·책별·선택 대상의 기존 재고를 즉시 지웁니다. 성공한 조회는 새 결과를 저장하며 실패는 조회 작업의 기록에 연결됩니다. **지점 재고**에서 작업을 일시중지·재개하고, **재고 → 갱신 로그 → 작업 기록**의 상세에서 오류를 확인해 일괄 재시도하거나 CSV·JSON으로 내려받을 수 있습니다. 완료·실패·취소된 작업의 상세에서 **작업 기록 삭제**를 누르면 해당 기록과 오류 내역이 삭제됩니다. 미해결 권은 지점 재고에서 계속 재시도할 수 있습니다. 오류 안내는 로그인할 때 한 번만 표시됩니다.
 
-재고 상품번호와 ISBN 대응은 확인 뒤 DB에 저장하며, 재고 목록은 검색마다 새로 읽습니다. 로그인이 필요한 상품은 프로필에 알라딘 쿠키를 저장한 뒤 다시 조회할 수 있습니다. 지원 옵션과 외부 페이지의 한계는 [4.0.0 변경 내용](docs/RELEASE_4.0.0.md)을 참고하세요.
+재고 상품번호와 ISBN 대응은 확인 뒤 DB에 저장하며, 재고 목록은 검색마다 새로 읽습니다. 로그인이 필요한 상품은 프로필에 알라딘 쿠키를 저장한 뒤 다시 조회할 수 있습니다. 지원 옵션과 외부 페이지의 한계는 [4.0.0 변경 내용](https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/RELEASE_4.0.0.md)을 참고하세요.
 
 ## 데이터와 검증
 
-로컬 데이터 루트는 `data/`, Docker 내부는 `/data`입니다. DB·표지·업로드·백업·`active-migration.json`을 함께 유지합니다. 이전 기록이 있으면 같은 루트의 `migrations/handover-*`를 사용합니다. 4.3.0은 DB 스키마 14를 사용하며 앱 시작 시 백업을 만든 뒤 기존 스키마를 순차 갱신합니다.
+로컬 데이터 루트는 `data/`, Docker 내부는 `/data`입니다. DB·표지·업로드·백업·`active-migration.json`을 함께 유지합니다. 이전 기록이 있으면 같은 루트의 `migrations/handover-*`를 사용합니다. 앱 시작 시 백업을 만든 뒤 기존 스키마를 순차 갱신합니다. 스키마 15부터 계정별 메인 페이지 조회 시각을 저장하며, 스키마 16에서 기존 재고를 보존하면서 같은 권·지점에 여러 매물을 저장할 수 있도록 이전합니다.
 
 ```bash
 npm run verify:source
@@ -121,13 +123,13 @@ npm run db:verify
 단위·통합·Playwright 검사는 임시 DB·계정과 알라딘 HTML fixture를 사용합니다. Playwright는 `25648` 웹과 별도 워커를 시작합니다. `db:verify`는 설정된 실제 DB를 대상으로 bootstrap과 무결성 검사를 수행합니다.
 
 ```bash
-docker build -t bookshelf:4.3.0-local .
-npm run test:docker -- bookshelf:4.3.0-local
-CLEANUP_DOCKER_IMAGE=bookshelf:4.3.0-local npm run test:cleanup:docker
+docker build -t bookshelf:4.4.0-local .
+npm run test:docker -- bookshelf:4.4.0-local
+CLEANUP_DOCKER_IMAGE=bookshelf:4.4.0-local npm run test:cleanup:docker
 ```
 
 Docker 검사는 격리된 컨테이너·볼륨을 사용합니다. 관리자 원본 정리 API, 데이터·백업 보존과 인증된 표지 접근도 검증합니다.
 
-[아키텍처](docs/ARCHITECTURE.md) · [기존 기능 대조](docs/FEATURE_PARITY_AUDIT.md) · [4.0.0 전환 기록](docs/WORKLOG_4.0.0.md)
+[아키텍처](https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/ARCHITECTURE.md) · [기존 기능 대조](https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/FEATURE_PARITY_AUDIT.md) · [4.0.0 전환 기록](https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/WORKLOG_4.0.0.md)
 
 애플리케이션은 `app/`·`components/`·`features/`·`db/`·`lib/`·`worker/`, 검증 도구는 `scripts/`·`tests/`에 있습니다. Server Component는 queries를 직접 호출하며 Route Handler는 브라우저 HTTP 요청과 파일 전송을 처리합니다. 기존 BCrypt·레거시 SHA-256 로그인 및 Excel·표지 ZIP 호환은 유지합니다.

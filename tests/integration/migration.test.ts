@@ -23,7 +23,7 @@ const { sqlite } = await import("@/db");
 const { bootstrapDatabase } = await import("@/db/bootstrap");
 const { getBookList, getBookDetail, getBookTitle, getOwnedBookOptions, searchOwnedVolumes, getManualBookCategories } = await import("@/features/books/queries");
 const { addVolume, updateVolume } = await import("@/features/books/service");
-const { searchInventory, getStockRefreshProgress, getBranchStocks } = await import("@/features/inventory/queries");
+const { searchInventory, getStockRefreshProgress, getBranchStocks, getBranchInventory } = await import("@/features/inventory/queries");
 const jobs = await import("@/features/inventory/service");
 const refreshLogs = await import("@/features/inventory/refresh-log");
 const { lookupUsedStocks, searchAladinBooks } = await import("@/features/aladin/service");
@@ -112,7 +112,7 @@ describe("legacy SQLite adoption", () => {
       legacy.prepare("UPDATE member SET role='USER' WHERE id=1").run();
       bootstrapDatabase(legacy);
       expect(legacy.prepare("SELECT role FROM member WHERE id=1").get()).toEqual({ role: "USER" });
-      expect(legacy.prepare("SELECT COUNT(*) AS count FROM bookshelf_migrations").get()).toEqual({ count: 14 });
+      expect(legacy.prepare("SELECT COUNT(*) AS count FROM bookshelf_migrations").get()).toEqual({ count: 16 });
     } finally { legacy.close(); }
   });
   it("fails atomically when an ownerless database has no explicitly selected owner", () => {
@@ -139,11 +139,11 @@ describe("legacy SQLite adoption", () => {
       prior.exec("INSERT INTO member(id,username,password_hash,role) VALUES(1,'fixture-admin','test','USER'); INSERT INTO books(id,name,owner_id) VALUES(1,'keep',1); INSERT INTO book_volumes(id,book,volume) VALUES(1,1,1); INSERT INTO branchbook(id,book,volume,price) VALUES(1,1,1,'900');");
       const before = prior.prepare("SELECT * FROM branchbook").all();
       bootstrapDatabase(prior); bootstrapDatabase(prior);
-      expect(prior.prepare("SELECT * FROM branchbook").all()).toEqual(before);
+      expect(prior.prepare("SELECT * FROM branchbook").all()).toEqual(before.map(row => ({ ...row as object, book_volume_id: 1 })));
       expect(prior.prepare("SELECT role FROM member WHERE id=1").get()).toEqual({ role: "USER" });
       expect(prior.prepare("SELECT mode,scope_book_id FROM stock_refresh_job").get()).toEqual({ mode: "REPLACE_ALL", scope_book_id: null });
       expect(prior.prepare("SELECT run_id FROM stock_refresh_job").get()).toEqual({ run_id: null });
-      expect(prior.prepare("SELECT version FROM bookshelf_migrations ORDER BY version").all()).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }]);
+      expect(prior.prepare("SELECT version FROM bookshelf_migrations ORDER BY version").all()).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }]);
       expect(prior.prepare("SELECT * FROM stock_refresh_completion").all()).toEqual([]);
     } finally { prior.close(); }
   });
@@ -151,20 +151,21 @@ describe("legacy SQLite adoption", () => {
     const prior = new BetterSqlite3(":memory:");
     try {
       bootstrapDatabase(prior);
-      prior.exec(`DELETE FROM bookshelf_migrations WHERE version=14;
+      prior.exec(`DELETE FROM bookshelf_migrations WHERE version>=14;
+        ALTER TABLE aladin_worker_cookie DROP COLUMN last_home_request_at;
         CREATE TABLE aladin_browser_connection(owner_id INTEGER PRIMARY KEY);
         INSERT INTO member(id,username,password_hash) VALUES(1,'fixture','unused');
         INSERT INTO aladin_worker_cookie(owner_id,sealed) VALUES(1,x'0123')`);
       bootstrapDatabase(prior);
       expect(prior.prepare("SELECT name FROM sqlite_master WHERE name='aladin_browser_connection'").get()).toBeUndefined();
-      expect(prior.prepare("SELECT hex(sealed) AS sealed FROM aladin_worker_cookie").get()).toEqual({ sealed: "0123" });
+      expect(prior.prepare("SELECT hex(sealed) AS sealed, last_home_request_at AS lastRequest FROM aladin_worker_cookie").get()).toEqual({ sealed: "0123", lastRequest: 0 });
     } finally { prior.close(); }
   });
   it("resets a queued v7 full refresh and rebuilds only its eligible targets", () => {
     const prior = new BetterSqlite3(":memory:");
     try {
       bootstrapDatabase(prior);
-      prior.exec(`DROP TABLE stock_refresh_error; DROP INDEX ux_branchbook_book_branch; DELETE FROM bookshelf_migrations WHERE version>=8;
+      prior.exec(`DROP TABLE stock_refresh_error; DROP INDEX IF EXISTS ux_branchbook_book_branch; DELETE FROM bookshelf_migrations WHERE version>=8;
         INSERT INTO member(id,username,password_hash) VALUES(1,'owner','fixture'),(2,'other','fixture');
         INSERT INTO books(id,owner_id) VALUES(1,1),(2,2);
         INSERT INTO book_volumes(id,book,volume,ispurchased) VALUES(1,1,1,0),(2,1,2,1),(3,2,1,0);
@@ -176,14 +177,24 @@ describe("legacy SQLite adoption", () => {
       expect(prior.prepare("SELECT branch,total_amount FROM branch_inventory_summary").all()).toEqual([{ branch: "B", total_amount: 500 }]);
     } finally { prior.close(); }
   });
-  it("deduplicates existing inventory by parent book and normalized branch during v12 migration", () => {
-    sqlite.exec(`DROP INDEX ux_branchbook_book_branch; DELETE FROM bookshelf_migrations WHERE version>=12;
-      INSERT INTO branchbook(id,book,branch,branchname,price,systemmodstamp)
-        VALUES(100,1,' SEOUL ','서울','1200','2026-01-01'),(101,1,'SEOUL','서울','900','2026-02-01'),(102,1,'BUSAN','부산','800','2026-02-01');`);
+  it("preserves same-branch offers from a pre-v12 database and links only unique volume matches", () => {
+    volume(1); volume(2, 1, 2);
+    sqlite.exec(`DELETE FROM bookshelf_migrations WHERE version>=12;
+      INSERT INTO branchbook(id,book,volume,branch,price) VALUES
+        (100,1,1,' SEOUL ','1200'),(101,1,1,'SEOUL','900'),(102,1,2,'SEOUL','800'),(103,1,NULL,'','400');`);
     bootstrapDatabase(sqlite);
-    expect(sqlite.prepare("SELECT id FROM branchbook WHERE book=1 ORDER BY id").all()).toEqual([{ id: 101 }, { id: 102 }]);
-    expect(sqlite.prepare("SELECT branch,stock_count FROM branch_inventory_summary ORDER BY branch").all()).toContainEqual({ branch: "SEOUL", stock_count: 1 });
-    expect(() => sqlite.prepare("INSERT INTO branchbook(book,branch) VALUES(1,' SEOUL')").run()).toThrow();
+    expect(sqlite.prepare("SELECT book_volume_id FROM branchbook ORDER BY id").pluck().all()).toEqual([1,1,2,null]);
+    expect(getBranchInventory(1)).toContainEqual(expect.objectContaining({ branch: "SEOUL", stockCount: 2, totalAmount: 1700 }));
+    expect(searchInventory(1, {branch:"UNKNOWN"}).total).toBe(1);
+  });
+  it("drops the actual v15 uniqueness constraint without losing its existing stock", () => {
+    volume(1);
+    sqlite.exec(`DELETE FROM bookshelf_migrations WHERE version=16;
+      CREATE UNIQUE INDEX ux_branchbook_book_branch ON branchbook(book, COALESCE(TRIM(branch),''));
+      INSERT INTO branchbook(book,volume,branch,price) VALUES(1,1,'SEOUL','900');`);
+    bootstrapDatabase(sqlite);
+    sqlite.exec("INSERT INTO branchbook(book,book_volume_id,branch,price) VALUES(1,1,'SEOUL','1200')");
+    expect(searchInventory(1, {}).items[0]?.offers.map(offer => offer.price)).toEqual(["900","1200"]);
   });
   it("seeds a v3 terminal run into owner completion history exactly once", () => {
     const prior = new BetterSqlite3(":memory:");
@@ -548,7 +559,7 @@ describe("stock job lifecycle", () => {
     expect(getStockRefreshProgress(1)).toMatchObject({status:"COMPLETED",total:25,processed:25,success:9,empty:8,fail:8,percent:100});
     expect(refreshLogs.getStockRefreshLogs(1).total).toBe(8);
     expect(refreshLogs.getStockRefreshLogs(1,{status:"all"}).runs).toMatchObject([{total:25,status:"COMPLETED"}]);
-    expect(sqlite.prepare("SELECT COUNT(*) n FROM branchbook").get()).toEqual({n:1});
+    expect(sqlite.prepare("SELECT COUNT(*) n FROM branchbook").get()).toEqual({n:9});
   });
   it("keeps run totals and frozen elapsed time across subsequent jobs and book deletion", async () => {
     volume(1); volume(2);
@@ -745,8 +756,8 @@ describe("book-scoped stock refresh", () => {
       expect(jobs.requestStockRefresh(1).started).toBe(false);
       await jobs.processNextStockRefreshJob();
       expect(sqlite.prepare("SELECT * FROM branchbook WHERE id<=4 ORDER BY id").all()).toEqual(unrelated);
-      expect(sqlite.prepare("SELECT price FROM branchbook WHERE book=1").all())
-        .toEqual([{ price: "2,000" }]);
+      expect(sqlite.prepare("SELECT price FROM branchbook WHERE book=1 ORDER BY price").all())
+        .toEqual([{ price: "2,000" }, { price: "9,000" }]);
       expect(sqlite.prepare("SELECT status,mode,scope_book_id,total,processed FROM stock_refresh_job").get())
         .toEqual({ status: "COMPLETED", mode: "APPEND_BOOK", scope_book_id: 1, total: 1, processed: 1 });
     }
@@ -948,13 +959,26 @@ describe("canary audit inventory regressions", () => {
     await updateVolume(1, 1, 1, edit);
     expect(sqlite.prepare("SELECT book_volume_id,volume FROM branchbook").get()).toEqual({ book_volume_id: 1, volume: 2 });
   });
-  it("keeps one lowest-price offer when a branch has multiple purchase links", async () => {
-    volume(1); jobs.requestStockRefresh(1);
-    vi.mocked(lookupUsedStocks).mockResolvedValue({ successful: true, raw: {}, stocks: [offer,
-      { ...offer, price: "9,000", purchaseLink: "https://www.aladin.co.kr/offer/b" }] });
+  it("keeps all offers per volume across series refreshes, retries and Excel re-import", async () => {
+    volume(1); volume(2, 1, 2);
+    const listed = (id: number, grade: string, price: string) => ({ ...offer, grade, price, purchaseLink: `/shop/wproduct.aspx?ItemId=${id}` });
+    const first = [listed(11,"상","4,000"), listed(12,"최상","5,000"), listed(13,"상","4,000")];
+    const second = listed(21,"중","2,000");
+    vi.mocked(lookupUsedStocks).mockImplementation(async isbn => ({
+      successful: true, raw: {}, stocks: isbn.endsWith("1") ? first : [second]
+    }));
+    jobs.requestStockRefresh(1);
     await jobs.processNextStockRefreshJob();
-    expect(sqlite.prepare("SELECT COUNT(*) AS count, MIN(CAST(REPLACE(price, ',', '') AS INTEGER)) AS minimum FROM branchbook").get())
-      .toEqual({ count: 1, minimum: 4000 });
+    const snapshot = () => searchInventory(1, { branch: "SEOUL" }).items.map(card => card.offers.map(row => row.purchaseUrl));
+    expect(snapshot()).toEqual([[first[0]!.purchaseLink, first[2]!.purchaseLink, first[1]!.purchaseLink], [second.purchaseLink]]);
+    expect(getBranchInventory(1)).toMatchObject([{stockCount: 2, pricedCount: 2, totalAmount: 6000}]);
+    const before = snapshot();
+    const backup = await exportExcelBackup(1, "fixture-admin");
+    await importExcelBackup(1, new File([new Uint8Array(backup)], "stock.xlsx"));
+    expect(snapshot()).toEqual(before);
+    jobs.retryStockRefresh(1, [1]);
+    await jobs.processNextStockRefreshJob();
+    expect(snapshot()).toEqual(before);
   });
   it("chooses the minimum price for indistinguishable summaries in either order", async () => {
     volume(1);
@@ -1011,4 +1035,92 @@ describe('full refresh inventory reset',()=>{
     jobs.requestStockRefresh(1);await jobs.processNextStockRefreshJob();
     expect(sqlite.prepare('SELECT book_volume_id AS id,price FROM branchbook').all()).toEqual([]);
   });
+});
+
+describe("worker monitoring and scheduling", () => {
+  it("reports missing, live, stopped and stale heartbeats and only the owner's queued wait", async () => {
+    const { getWorkerStatus, recordWorkerHeartbeat } = await import("@/features/inventory/worker-status");
+    sqlite.exec("DELETE FROM worker_heartbeat");
+    expect(getWorkerStatus(1)).toEqual({ online: false, lastSeen: null, waitingSeconds: null });
+    recordWorkerHeartbeat(true);
+    expect(getWorkerStatus(1)).toMatchObject({ online: true, lastSeen: expect.any(String) });
+    volume(1);
+    jobs.requestStockRefresh(1);
+    sqlite.exec("UPDATE stock_refresh_job SET updated_at=datetime('now','-2 minutes')");
+    expect(getWorkerStatus(1).waitingSeconds).toBeGreaterThanOrEqual(120);
+    expect(getWorkerStatus(2).waitingSeconds).toBeNull();
+    sqlite.exec("UPDATE worker_heartbeat SET seen_at=datetime('now','-46 seconds')");
+    expect(getWorkerStatus(1).online).toBe(false);
+    recordWorkerHeartbeat(false);
+    expect(getWorkerStatus(1).online).toBe(false);
+  });
+
+  it("starts a queued cover ZIP and metadata enrichment between stock batches", async () => {
+    const { createCoverArchive } = await import("@/features/backup/archive");
+    const upload = await import("@/features/backup/upload");
+    const { requestMetadataEnrichment } = await import("@/features/books/enrichment-job");
+    const { processOtherJobs } = await import("@/worker/background-jobs");
+    for (let id=1; id<=30; id++) volume(id, 1, id);
+    // Measure at the worker's actual queue claims, on the same clock as the enqueue.
+    sqlite.exec(`CREATE TEMP TABLE claims(kind TEXT, at REAL, processed INTEGER);
+      CREATE TEMP TRIGGER cover_claim AFTER UPDATE OF status ON backup_upload_job
+      WHEN NEW.status='PROCESSING' AND OLD.status='QUEUED' BEGIN
+        INSERT INTO claims SELECT 'zip',unixepoch('subsec'),processed FROM stock_refresh_job; END;
+      CREATE TEMP TRIGGER metadata_claim AFTER UPDATE OF status ON metadata_enrichment_job
+      WHEN NEW.status='RUNNING' AND OLD.status='QUEUED' BEGIN
+        INSERT INTO claims SELECT 'metadata',unixepoch('subsec'),processed FROM stock_refresh_job; END;`);
+    try {
+      for (const interleaved of [false, true]) {
+        sqlite.exec("DELETE FROM claims");
+        const chunks: Buffer[] = [];
+        for await (const chunk of createCoverArchive(2)) chunks.push(Buffer.from(chunk));
+        const bytes = new Uint8Array(Buffer.concat(chunks));
+        const { uploadId } = upload.createCoverUpload(2, { filename: "fixture.zip", totalSize: bytes.length, totalChunks: 1 });
+        await upload.saveCoverChunk(2, uploadId, 0, new Request("http://localhost", {method:"PUT", body:bytes}));
+        // Owner 2 has one book with no volumes. Let enrichment finish without an external lookup.
+        sqlite.exec("UPDATE books SET author=NULL,description=NULL WHERE owner_id=2");
+        let queued = false;
+        vi.mocked(lookupUsedStocks).mockImplementation(async () => {
+          if (!queued) {
+            queued = true;
+            await upload.completeCoverUpload(2, uploadId);
+            requestMetadataEnrichment(2);
+            sqlite.exec("UPDATE books SET author='fixture',description='fixture' WHERE owner_id=2");
+            sqlite.exec("INSERT INTO claims VALUES('queued',unixepoch('subsec'),0)");
+          }
+          await new Promise(resolve => setTimeout(resolve, 30));
+          return { successful: true, raw: {}, stocks: [] };
+        });
+        jobs.requestStockRefresh(1);
+        await jobs.processNextStockRefreshJob(interleaved ? async () => { await processOtherJobs(); } : undefined);
+        await processOtherJobs();
+        const rows = sqlite.prepare(`SELECT kind,processed,ROUND(1000*(at-(SELECT at FROM claims WHERE kind='queued'))) waitMs
+          FROM claims WHERE kind<>'queued' ORDER BY at,kind DESC`).all() as Array<{kind:string;processed:number;waitMs:number}>;
+        expect(rows.map(row => [row.kind,row.processed])).toEqual([["zip",interleaved?10:30],["metadata",interleaved?10:30]]);
+        expect(upload.getCoverUploadStatus(2, uploadId).status).toBe("COMPLETED");
+        expect(sqlite.prepare("SELECT status, failed FROM metadata_enrichment_job WHERE owner_id=2").get()).toEqual({ status:"COMPLETED", failed:0 });
+        console.info(interleaved ? "10권마다" : "전체 완료 후", rows);
+      }
+    } finally { sqlite.exec("DROP TRIGGER cover_claim; DROP TRIGGER metadata_claim; DROP TABLE claims"); }
+  });
+});
+
+it("allows only the owner to delete a terminal stock run while retaining pending failures and stock", async () => {
+  volume(1); volume(2,1,2);
+  jobs.requestStockRefresh(1);
+  const runId = getStockRefreshProgress(1).runId!;
+  expect(() => refreshLogs.deleteStockRun(2, runId)).toThrow("찾을 수 없습니다");
+  expect(() => refreshLogs.deleteStockRun(1, runId)).toThrow("삭제할 수 없습니다");
+  jobs.changeStockPause(1, runId, "pause");
+  expect(() => refreshLogs.deleteStockRun(1, runId)).toThrow("삭제할 수 없습니다");
+  jobs.changeStockPause(1, runId, "resume");
+  vi.mocked(lookupUsedStocks).mockRejectedValue(new Error("fixture"));
+  await jobs.processNextStockRefreshJob();
+  stock(1,1,2);
+  expect(refreshLogs.getStockRunDetail(1, runId).total).toBe(2);
+  refreshLogs.deleteStockRun(1, runId);
+  expect(() => refreshLogs.getStockRunDetail(1, runId)).toThrow("찾을 수 없습니다");
+  expect(sqlite.prepare("SELECT COUNT(*) FROM stock_refresh_error WHERE run_id=?").pluck().get(runId)).toBe(0);
+  expect(refreshLogs.getStockRefreshFailureCount(1)).toBe(2);
+  expect(sqlite.prepare("SELECT COUNT(*) FROM branchbook").pluck().get()).toBe(1);
 });

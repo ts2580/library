@@ -1,5 +1,5 @@
 import "server-only";
-import { NotFoundError } from "@/lib/errors";
+import { AppError, NotFoundError } from "@/lib/errors";
 import { sqlite } from "@/db";
 import type { StockRefreshLogEntry, StockRefreshLogPage, StockRefreshRun } from "@/features/inventory/types";
 
@@ -116,4 +116,17 @@ export function getStockRunDetail(ownerId: number, runId: string, pageNumber = 1
     const items = rows.map(row => ({ ...row, bookExists: Boolean(row.bookExists), retryable: row.resolution === "PENDING" }));
     return { runs: [run], items, total, page, totalPages, pendingFailures };
   })();
+}
+
+export function deleteStockRun(ownerId: number, runId: string) {
+  sqlite.transaction(() => {
+    const run = sqlite.prepare("SELECT status FROM stock_refresh_run WHERE owner_id=? AND run_id=?")
+      .get(ownerId, runId) as { status: string } | undefined;
+    if (!run) throw new NotFoundError("작업 기록을 찾을 수 없습니다.");
+    if (["RUNNING", "QUEUED", "PAUSED"].includes(run.status)) {
+      throw new AppError("진행 중이거나 일시중지된 작업은 삭제할 수 없습니다.", "STOCK_RUN_ACTIVE", 409);
+    }
+    // Detail errors cascade. Current per-volume failures still drive the inventory retry button.
+    sqlite.prepare("DELETE FROM stock_refresh_run WHERE owner_id=? AND run_id=?").run(ownerId, runId);
+  }).immediate();
 }

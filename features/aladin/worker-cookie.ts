@@ -5,6 +5,8 @@ import { linkSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { sqlite } from "@/db";
 import { aladinOrigin, expiredCookie, loginCheckUrl, verifyCookieLogin } from "@/features/aladin/cookie-auth";
+import { aladinRequest, AladinRateLimitError } from "@/features/aladin/transport";
+import { logger } from "@/lib/logger";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 
@@ -70,9 +72,10 @@ export async function saveWorkerCookie(ownerId: number, input: string) {
   const ciphertext = Buffer.concat([cipher.update(JSON.stringify(cookies), "utf8"), cipher.final()]);
   const sealed = Buffer.concat([iv, cipher.getAuthTag(), ciphertext]);
   // A slower login check must not undo a replacement or deletion from another tab.
+  const now = Date.now();
   const written = previous
-    ? sqlite.prepare("UPDATE aladin_worker_cookie SET sealed=? WHERE owner_id=? AND sealed=?").run(sealed, ownerId, previous.sealed)
-    : sqlite.prepare("INSERT INTO aladin_worker_cookie(owner_id,sealed) VALUES(?,?) ON CONFLICT(owner_id) DO NOTHING").run(ownerId, sealed);
+    ? sqlite.prepare("UPDATE aladin_worker_cookie SET sealed=?, last_home_request_at=? WHERE owner_id=? AND sealed=?").run(sealed, now, ownerId, previous.sealed)
+    : sqlite.prepare("INSERT INTO aladin_worker_cookie(owner_id,sealed,last_home_request_at) VALUES(?,?,?) ON CONFLICT(owner_id) DO NOTHING").run(ownerId, sealed, now);
   if (!written.changes) throw new AppError("다른 요청에서 쿠키가 변경되었습니다. 프로필을 새로고침해 주세요.");
 }
 
@@ -83,12 +86,16 @@ export function deleteWorkerCookie(ownerId: number) {
 export function inventoryCookieHeader(ownerId: number, url: URL) {
   const row = sqlite.prepare("SELECT sealed FROM aladin_worker_cookie WHERE owner_id=?").get(ownerId) as { sealed: Buffer } | undefined;
   if (!row) throw new AppError("프로필에서 워커 쿠키가 삭제되었습니다.", "ALADIN_COOKIE_REMOVED");
+  return openCookieHeader(ownerId, row.sealed, url);
+}
+
+function openCookieHeader(ownerId: number, sealed: Buffer, url: URL) {
   let cookies: Cookie[];
   try {
-    const decipher = createDecipheriv("aes-256-gcm", cookieKey(false), row.sealed.subarray(0, 12));
+    const decipher = createDecipheriv("aes-256-gcm", cookieKey(false), sealed.subarray(0, 12));
     decipher.setAAD(Buffer.from(String(ownerId)));
-    decipher.setAuthTag(row.sealed.subarray(12, 28));
-    cookies = JSON.parse(Buffer.concat([decipher.update(row.sealed.subarray(28)), decipher.final()]).toString("utf8"));
+    decipher.setAuthTag(sealed.subarray(12, 28));
+    cookies = JSON.parse(Buffer.concat([decipher.update(sealed.subarray(28)), decipher.final()]).toString("utf8"));
   } catch {
     throw new AppError("알라딘 워커 쿠키를 읽지 못했습니다. 프로필에서 다시 저장해 주세요.", "ALADIN_COOKIE_UNREADABLE");
   }
@@ -100,4 +107,37 @@ function headerFor(cookies: Cookie[], url: URL) {
   return cookies.filter(cookie => (!cookie.expires || cookie.expires > Date.now() / 1000) &&
     (url.pathname === cookie.path || url.pathname.startsWith(cookie.path.endsWith("/") ? cookie.path : cookie.path + "/")))
     .map(cookie => cookie.pair).join("; ");
+}
+
+const homeUrl = new URL("/home/welcome.aspx", aladinOrigin);
+const homeInterval = 60 * 60 * 1000;
+
+export async function refreshDueCookieHomes(signal: AbortSignal) {
+  const due = sqlite.prepare(`SELECT owner_id FROM aladin_worker_cookie WHERE last_home_request_at <= ?
+    ORDER BY last_home_request_at, owner_id`).all(Date.now() - homeInterval) as { owner_id: number }[];
+  const claim = sqlite.prepare(`UPDATE aladin_worker_cookie SET last_home_request_at=?
+    WHERE owner_id=? AND last_home_request_at <= ? RETURNING sealed`);
+  for (const { owner_id: ownerId } of due) {
+    if (signal.aborted) break;
+    try {
+      await aladinRequest("inventory", () => {
+        signal.throwIfAborted();
+        // Check again after waiting for a request slot. A save or deletion cancels the old schedule.
+        const now = Date.now();
+        const row = claim.get(now, ownerId, now - homeInterval) as { sealed: Buffer } | undefined;
+        if (!row) throw new AppError("쿠키 조회 일정이 변경되었습니다.", "ALADIN_HOME_RESCHEDULED");
+        const cookie = openCookieHeader(ownerId, row.sealed, homeUrl);
+        if (!cookie) throw expiredCookie();
+        return fetch(homeUrl, { headers: { cookie, accept: "text/html" }, cache: "no-store", redirect: "manual",
+          signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) });
+      }, async response => {
+        await response.body?.cancel();
+        if (!response.ok) throw new AppError("메인 페이지 조회 실패", "HTTP_" + response.status);
+      });
+    } catch (error) {
+      if (signal.aborted || error instanceof AladinRateLimitError) break;
+      if (error instanceof AppError && error.code === "ALADIN_HOME_RESCHEDULED") continue;
+      logger.warn("Aladin homepage refresh failed", { ownerId, code: error instanceof AppError ? error.code : "REQUEST_FAILED" });
+    }
+  }
 }

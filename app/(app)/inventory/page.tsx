@@ -1,3 +1,5 @@
+import { WorkerStatus } from "@/components/inventory/worker-status";
+import { getWorkerStatus } from "@/features/inventory/worker-status";
 import Link from "next/link";
 import { requireAdmin } from "@/features/auth/authorization";
 import { getBranchInventory, getStockRefreshProgress, searchInventory } from "@/features/inventory/queries";
@@ -18,6 +20,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   return (
     <div className="page"><header className="page-header"><div><p className="eyebrow">Used inventory</p><h1 className="page-title">지점 재고</h1><p className="page-subtitle">현재 계정의 구매 필요 권에 대한 알라딘 중고 재고입니다.</p></div><Link className="button button-secondary" href="/aladin/used">ISBN 단건 조회</Link></header>
       <section className="kpi-grid"><article className="kpi"><div className="kpi-label">지점</div><div className="kpi-value">{branches.length}</div></article><article className="kpi"><div className="kpi-label">재고 건수</div><div className="kpi-value">{stockCount.toLocaleString("ko-KR")}</div></article><article className="kpi"><div className="kpi-label">표시 가격 합계</div><div className="kpi-value">{formatWon(totalAmount)}</div></article><article className="kpi"><div className="kpi-label">작업 상태</div><div className="kpi-value kpi-status">{progress.status}</div></article></section>
+      <WorkerStatus initial={getWorkerStatus(user.id)}/>
       <StockRefreshPanel initial={progress}/>
       <BranchInventoryChart branches={branches}/>
       <InventoryResults result={result}/>

@@ -1,13 +1,16 @@
 import { createHash } from "node:crypto";
 import type { AladinBranchStock } from "@/features/aladin/types";
+import { usedOfferId } from "./purchase-url";
+import { normalizedUsedGrade } from "@/features/aladin/grade";
 
-export function normalizedBranch(value: string | null | undefined): string {
+function normalizedBranch(value: string | null | undefined): string {
   return value?.trim() ?? "";
 }
 
-/** Inventory identity is one book per branch, regardless of volume or offer URL. */
-export function stockIdentity<T extends Pick<AladinBranchStock, "branch">>(bookId: number, stock: T): string {
-  return createHash("sha256").update(JSON.stringify([bookId, normalizedBranch(stock.branch)])).digest("hex");
+export function stockIdentity(volumeId: number, stock: AladinBranchStock): string {
+  const itemId = usedOfferId(stock.purchaseLink);
+  const offer = itemId ?? [stock.purchaseLink, normalizedUsedGrade(stock.grade ?? "")];
+  return createHash("sha256").update(JSON.stringify([volumeId, normalizedBranch(stock.branch), offer])).digest("hex");
 }
 
 function price(value: string | null): number | null {
@@ -17,14 +20,15 @@ function price(value: string | null): number | null {
   return Number.isSafeInteger(amount) ? amount : null;
 }
 
-/** Keep one offer per branch, choosing the lowest known price. */
-export function uniqueStocks(bookId: number, stocks: AladinBranchStock[]): AladinBranchStock[] {
+/** Duplicate listings can repeat an offer. Summary-only links distinguish grades. */
+export function uniqueStocks(volumeId: number, stocks: AladinBranchStock[]): AladinBranchStock[] {
   const selected = new Map<string, AladinBranchStock>();
   for (const stock of stocks) {
-    const key = stockIdentity(bookId, stock);
+    const key = stockIdentity(volumeId, stock);
     const previous = selected.get(key);
     const amount = price(stock.price);
-    if (!previous || (amount != null && (price(previous.price) == null || amount < price(previous.price)!))) {
+    const previousAmount = previous && price(previous.price);
+    if (!previous || (amount != null && (previousAmount == null || amount < previousAmount))) {
       selected.set(key, stock);
     }
   }

@@ -136,7 +136,7 @@ export const branchBooks = sqliteTable(
   },
   (table) => [
     uniqueIndex("ux_branchbook_uuid").on(table.uuid),
-    uniqueIndex("ux_branchbook_book_branch").on(table.bookId, sql`COALESCE(NULLIF(TRIM(${table.branch}), ''), '')`),
+    index("idx_branchbook_volume_branch").on(table.bookVolumeId, table.branch),
     index("idx_branchbook_book").on(table.bookId),
     index("idx_branchbook_branch").on(table.branch),
     index("idx_branchbook_book_volume").on(table.bookId, table.volume),
@@ -211,9 +211,16 @@ export const aladinInventoryProducts = sqliteTable("aladin_inventory_product", {
   verifiedAt: integer("verified_at").notNull()
 });
 
+export const workerHeartbeat = sqliteTable("worker_heartbeat", {
+  id: integer("id").primaryKey(),
+  seenAt: text("seen_at").notNull(),
+  running: integer("running").notNull()
+});
+
 export const aladinWorkerCookies = sqliteTable("aladin_worker_cookie", {
   ownerId: integer("owner_id").primaryKey().references(() => members.id, { onDelete: "cascade" }),
-  sealed: blob("sealed", { mode: "buffer" }).notNull()
+  sealed: blob("sealed", { mode: "buffer" }).notNull(),
+  lastHomeRequestAt: integer("last_home_request_at").notNull().default(0)
 });
 
 export const stockRefreshRuns = sqliteTable("stock_refresh_run", {
