@@ -2,15 +2,15 @@
 
 도서·권 관리, 알라딘 검색·등록, 직배송·우주점 중고 재고 조회를 제공하는 책장입니다. Next.js·React·TypeScript·Drizzle·SQLite를 사용합니다.
 
-**릴리스 후보 4.4.0-rc.2** · [권별 매물 선택과 업데이트 안내](docs/RELEASE_4.4.0-rc.2.md)
+**릴리스 후보 4.4.0-rc.2** · [권별 매물 선택과 업데이트 안내](https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/RELEASE_4.4.0-rc.2.md)
 
-**정식 버전 4.3.0** · [변경 내용](docs/RELEASE_4.3.0.md) · [GitHub Release](https://github.com/ts2580/library/releases/tag/v4.3.0)
+**정식 버전 4.3.0** · [변경 내용](https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/RELEASE_4.3.0.md) · [GitHub Release](https://github.com/ts2580/library/releases/tag/v4.3.0)
 
 4.3.0에서는 프로필에 알라딘 쿠키를 저장해 로그인 상품을 조회하고, 지점 재고에서 중고 매물 한 권을 장바구니에 담을 수 있습니다. 웹과 워커만 실행하면 됩니다.
 
 ## 주요 기능
 
-npm 설치·실행은 [@trstyq/bookshelf 사용 방법](docs/NPM.md)을 참고하세요.
+npm 설치·실행은 [@trstyq/bookshelf 사용 방법](npm/README.md)을 참고하세요.
 
 - 계정별 도서·권 관리, 카테고리, 표지 업로드, 구매 여부 및 외전 관리
 - 책장 일반 검색과 개별 권 상세 검색, ISBN 없는 권의 제목·저자 검색
@@ -33,7 +33,7 @@ npm run dev:all
 
 `http://localhost:25647`에서 접속합니다. 웹·워커가 함께 실행되며 코드 변경을 감지합니다. `Ctrl+C`로 함께 종료하고, 포트는 `PORT=25649 npm run dev:all`처럼 바꿉니다. 개별 실행은 `npm run dev`와 `npm run worker:dev`입니다.
 
-신규 설치는 `.env`에 `REGISTRATION=true`를 설정하고 `/signup`에서 첫 관리자 계정을 만든 뒤 `false`로 되돌립니다. 기존 설치는 원래 계정과 설정을 사용합니다. 예전 `next/` 디렉터리에서 실행하던 설치는 [데이터 이동 절차](docs/ONE_CLICK_MIGRATION.md#이전-완료한-로컬-실행)를 먼저 따릅니다.
+신규 설치는 `.env`에 `REGISTRATION=true`를 설정하고 `/signup`에서 첫 관리자 계정을 만든 뒤 `false`로 되돌립니다. 기존 설치는 원래 계정과 설정을 사용합니다. 예전 `next/` 디렉터리에서 실행하던 설치는 [데이터 이동 절차](https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/ONE_CLICK_MIGRATION.md#이전-완료한-로컬-실행)를 먼저 따릅니다.
 
 프로덕션 실행은 빌드 후 웹·워커를 각각 시작합니다.
 
@@ -68,7 +68,7 @@ docker compose -f docker-compose.release.yml up -d
 - 일회성 `permissions` 서비스만 root로 실행해 기존 볼륨의 소유권을 맞춥니다. 심볼릭 링크 대상은 따라가지 않습니다.
 - 컨테이너 웹 포트는 `25647`, 호스트 포트는 `SERVER_PORT`로 지정합니다. 이미지나 볼륨 설정을 바꾼 뒤에는 컨테이너를 재생성합니다.
 
-Java에서 아직 이전하지 않았다면 [ca2 이전용 이미지와 안내](https://github.com/ts2580/library/releases/tag/v3.0.0-ca2)를 먼저 사용합니다. 현재 앱은 Java·Gradle·이전용 실행기를 포함하지 않습니다. 기존 설치의 상세 경로·원본 정리·호환 안내는 [이전·전환 문서](docs/ONE_CLICK_MIGRATION.md)에 있습니다.
+Java에서 아직 이전하지 않았다면 [ca2 이전용 이미지와 안내](https://github.com/ts2580/library/releases/tag/v3.0.0-ca2)를 먼저 사용합니다. 현재 앱은 Java·Gradle·이전용 실행기를 포함하지 않습니다. 기존 설치의 상세 경로·원본 정리·호환 안내는 [이전·전환 문서](https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/ONE_CLICK_MIGRATION.md)에 있습니다.
 
 ## 알라딘 계정 연동
 
@@ -108,7 +108,7 @@ ALADIN_MAX_BACKOFF_MS=30000
 
 갱신 요청을 받으면 전체·책별·선택 대상의 기존 재고를 즉시 지웁니다. 성공한 조회는 새 결과를 저장하며 실패는 조회 작업의 기록에 연결됩니다. **지점 재고**에서 작업을 일시중지·재개하고, **재고 → 갱신 로그 → 작업 기록**의 상세에서 오류를 확인해 일괄 재시도하거나 CSV·JSON으로 내려받을 수 있습니다. 완료·실패·취소된 작업의 상세에서 **작업 기록 삭제**를 누르면 해당 기록과 오류 내역이 삭제됩니다. 미해결 권은 지점 재고에서 계속 재시도할 수 있습니다. 오류 안내는 로그인할 때 한 번만 표시됩니다.
 
-재고 상품번호와 ISBN 대응은 확인 뒤 DB에 저장하며, 재고 목록은 검색마다 새로 읽습니다. 로그인이 필요한 상품은 프로필에 알라딘 쿠키를 저장한 뒤 다시 조회할 수 있습니다. 지원 옵션과 외부 페이지의 한계는 [4.0.0 변경 내용](docs/RELEASE_4.0.0.md)을 참고하세요.
+재고 상품번호와 ISBN 대응은 확인 뒤 DB에 저장하며, 재고 목록은 검색마다 새로 읽습니다. 로그인이 필요한 상품은 프로필에 알라딘 쿠키를 저장한 뒤 다시 조회할 수 있습니다. 지원 옵션과 외부 페이지의 한계는 [4.0.0 변경 내용](https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/RELEASE_4.0.0.md)을 참고하세요.
 
 ## 데이터와 검증
 
@@ -132,6 +132,6 @@ CLEANUP_DOCKER_IMAGE=bookshelf:4.4.0-rc.2-local npm run test:cleanup:docker
 
 Docker 검사는 격리된 컨테이너·볼륨을 사용합니다. 관리자 원본 정리 API, 데이터·백업 보존과 인증된 표지 접근도 검증합니다.
 
-[아키텍처](docs/ARCHITECTURE.md) · [기존 기능 대조](docs/FEATURE_PARITY_AUDIT.md) · [4.0.0 전환 기록](docs/WORKLOG_4.0.0.md)
+[아키텍처](https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/ARCHITECTURE.md) · [기존 기능 대조](https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/FEATURE_PARITY_AUDIT.md) · [4.0.0 전환 기록](https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/WORKLOG_4.0.0.md)
 
 애플리케이션은 `app/`·`components/`·`features/`·`db/`·`lib/`·`worker/`, 검증 도구는 `scripts/`·`tests/`에 있습니다. Server Component는 queries를 직접 호출하며 Route Handler는 브라우저 HTTP 요청과 파일 전송을 처리합니다. 기존 BCrypt·레거시 SHA-256 로그인 및 Excel·표지 ZIP 호환은 유지합니다.

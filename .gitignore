@@ -32,3 +32,5 @@ drizzle/meta/_journal.json.tmp
 .idea/
 *.iml
 .DS_Store
+
+/docs/
