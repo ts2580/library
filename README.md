@@ -2,11 +2,9 @@
 
 도서·권 관리, 알라딘 검색·등록, 직배송·우주점 중고 재고 조회를 제공하는 책장입니다. Next.js·React·TypeScript·Drizzle·SQLite를 사용합니다.
 
-**릴리스 후보 4.4.0-rc.2** · [권별 매물 선택과 업데이트 안내](https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/RELEASE_4.4.0-rc.2.md)
+**정식 버전 4.4.0** · [변경 내용과 업데이트 안내](https://github.com/ts2580/library/releases/tag/v4.4.0)
 
-**정식 버전 4.3.0** · [변경 내용](https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/RELEASE_4.3.0.md) · [GitHub Release](https://github.com/ts2580/library/releases/tag/v4.3.0)
-
-4.3.0에서는 프로필에 알라딘 쿠키를 저장해 로그인 상품을 조회하고, 지점 재고에서 중고 매물 한 권을 장바구니에 담을 수 있습니다. 웹과 워커만 실행하면 됩니다.
+지점 재고에서 권마다 중고 매물의 등급과 가격을 비교하고 구매하거나 장바구니에 담을 매물을 선택할 수 있습니다. 같은 화면에서 워커의 마지막 신호와 내 작업의 최장 대기 시간도 확인할 수 있습니다.
 
 ## 주요 기능
 
@@ -54,7 +52,7 @@ npm run worker
 docker compose up -d --build
 ```
 
-기존 `Bookshelf-next`·`Bookshelf` 볼륨을 사용하는 설치는 [발행용 Compose](docker-compose.release.yml)를 사용합니다. 이 RC의 기본 이미지는 `trstyq/bookshelf:4.4.0-rc.2`입니다. 다른 버전을 선택하려면 `.env`의 `BOOKSHELF_IMAGE`를 지정합니다.
+기존 `Bookshelf-next`·`Bookshelf` 볼륨을 사용하는 설치는 [발행용 Compose](docker-compose.release.yml)를 사용합니다. 기본 이미지는 `trstyq/bookshelf:4.4.0`입니다. 다른 버전을 선택하려면 `.env`의 `BOOKSHELF_IMAGE`를 지정합니다.
 
 업데이트 전 DB·표지를 백업하고 기존 `.env`와 실제 볼륨 이름을 확인합니다. 기존 웹·워커를 종료한 뒤 같은 버전으로 함께 교체합니다.
 
@@ -125,9 +123,9 @@ npm run db:verify
 단위·통합·Playwright 검사는 임시 DB·계정과 알라딘 HTML fixture를 사용합니다. Playwright는 `25648` 웹과 별도 워커를 시작합니다. `db:verify`는 설정된 실제 DB를 대상으로 bootstrap과 무결성 검사를 수행합니다.
 
 ```bash
-docker build -t bookshelf:4.4.0-rc.2-local .
-npm run test:docker -- bookshelf:4.4.0-rc.2-local
-CLEANUP_DOCKER_IMAGE=bookshelf:4.4.0-rc.2-local npm run test:cleanup:docker
+docker build -t bookshelf:4.4.0-local .
+npm run test:docker -- bookshelf:4.4.0-local
+CLEANUP_DOCKER_IMAGE=bookshelf:4.4.0-local npm run test:cleanup:docker
 ```
 
 Docker 검사는 격리된 컨테이너·볼륨을 사용합니다. 관리자 원본 정리 API, 데이터·백업 보존과 인증된 표지 접근도 검증합니다.
