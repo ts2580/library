@@ -82,7 +82,7 @@ const manifest = {
 };
 fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify(manifest, null, 2) + "\n");
 fs.copyFileSync(path.join(root, ".env.example"), path.join(stage, "bookshelf.env.example"));
-fs.copyFileSync(path.join(root, "docs/NPM.md"), path.join(stage, "README.md"));
+fs.copyFileSync(path.join(root, "npm/README.md"), path.join(stage, "README.md"));
 fs.chmodSync(path.join(stage, "bin/bookshelf.mjs"), 0o755);
 checkReleaseSource();
 fs.writeFileSync(path.join(stage, "release.json"), JSON.stringify({ name: manifest.name, version: pkg.version, ...provenance }, null, 2) + "\n");
