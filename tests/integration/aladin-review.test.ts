@@ -115,6 +115,29 @@ it("rejects an ISBN10-only preview when detail belongs to another edition", asyn
   await expect(hydrateAladinItem({...search.items[0]!,isbn13:null,isbn:"0590353403"})).rejects.toMatchObject({code:"ALADIN_ISBN_MISMATCH"});
 });
 
+it.each(["9780590353427", "6000846301", undefined])("imports a numeric cart code using only the selected product's detail ISBN (%s)", async detailBarcode => {
+  const comic = { itemId: "59122548", title: "새여동생 마왕의 계약자 4", isbn13: "6000846301", pubDate: "2015-05" };
+  const novel = { ...comic, itemId: "40707605", isbn13: "1156255104", pubDate: "2014-05" };
+  html.mockImplementation(async (raw: string) => {
+    const url = new URL(raw);
+    if (url.pathname.includes("wsearchresult")) return searchPage([comic, novel]);
+    expect(url.searchParams.get("ItemId")).toBe(comic.itemId);
+    return productPage({ ...comic, isbn13: detailBarcode });
+  });
+  await getAladinProduct(comic.itemId, { fresh: true });
+  const result = await searchAladinBooks({ query: comic.title }, { fresh: true });
+  expect(result.items.map(item => [item.itemId, item.isbn13])).toEqual([
+    [comic.itemId, null], [novel.itemId, "9781156255100"],
+  ]);
+  const input = { ...isbn10Selection, query: comic.title, selection: [{ key: "item:59122548", page: 1 }] };
+  await expect(importAladinSelection(1, input)).resolves.toMatchObject({ count: 1 });
+  expect(sqlite.prepare("SELECT isbn, isbn13, link, pubdate FROM book_volumes").all()).toEqual([{
+    isbn: null, isbn13: detailBarcode === "9780590353427" ? detailBarcode : null,
+    link: "https://www.aladin.co.kr/shop/wproduct.aspx?ItemId=59122548", pubdate: "2015-05",
+  }]);
+  await expect(importAladinSelection(1, input)).rejects.toThrow("이미 등록");
+});
+
 it.each(['9780590353427','K123456789','U123456789'])('rejects a legacy ISBN10 duplicate when preview exposes %s', async code => {
   await useCapturedIsbn10();
   const product={itemId:'208556',isbn13:code,title:'다른 부제로 검색한 권'};
