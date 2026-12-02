@@ -28,6 +28,15 @@ function safeLink(raw: string | undefined): string | null {
     return url.toString();
   } catch { return null; }
 }
+
+// Numeric Aladin product codes can look like ISBN-10s in both search and detail HTML.
+function catalogIsbn(raw: string | null | undefined): string | null {
+  const isbn = normalizedIsbn(raw);
+  if (isbn?.length !== 10) return isbn;
+  const checksum = [...isbn].reduce((sum, digit, i) => sum + (digit === "X" ? 10 : Number(digit)) * (10 - i), 0);
+  return checksum % 11 === 0 ? isbn : null;
+}
+
 export function parseSearchPage(html: string, requestedPage: number): AladinSearchResult {
   const $ = page(html);
   const count = compact($("body").text()).match(/검색한 결과\s*총\s*([\d,]+)\s*건/);
@@ -37,12 +46,14 @@ export function parseSearchPage(html: string, requestedPage: number): AladinSear
   const selectedPage = Number($("a.numon").first().text().trim() || $("#Search3_Form [name=page]").val() || 1);
   if (selectedPage !== requestedPage && totalResults > 0) changed("알라딘 검색 페이지가 변경되었습니다. 다시 검색해 주세요.");
   const items: AladinBookItem[] = [];
-  $(".ss_book_box[itemid]").each((_i, element) => {
+  const list = $("#Search3_Result");
+  const boxes = list.length ? list.children(".ss_book_box") : $(".ss_book_box[itemid]");
+  boxes.each((_i, element) => {
     const box = $(element), itemId = box.attr("itemid") ?? "";
     const title = compact(box.find(".ss_book_list .bo3").first().text());
     if (!/^\d+$/.test(itemId) || !title) changed();
     const code = box.find("input[name^='chkCart.']").first().attr("name")?.slice(8);
-    const isbn = normalizedIsbn(code);
+    const isbn = catalogIsbn(code);
     const metadata = box.find(".ss_book_list li").filter((_j, li) => /\d{4}년\s*\d{1,2}월/.test($(li).text())).first().text();
     const date = metadata.match(/(\d{4})년\s*(\d{1,2})월(?:\s*(\d{1,2})일)?/);
     const author = compact(metadata.split("|")[0] ?? "") || null;
@@ -53,9 +64,14 @@ export function parseSearchPage(html: string, requestedPage: number): AladinSear
       pubDate: date ? `${date[1]}-${date[2]!.padStart(2, "0")}${date[3] ? `-${date[3].padStart(2, "0")}` : ""}` : null,
       categoryName: null });
   });
-  // A partially parsed page must not silently lose selected products.
   const expected = Math.min(pageSize, Math.max(0, totalResults - (requestedPage - 1) * pageSize));
-  if (items.length !== expected || new Set(items.map(item => item.itemId)).size !== items.length) changed();
+  if (items.length > expected || new Set(items.map(item => item.itemId)).size !== items.length) changed();
+  if (items.length < expected) {
+    // Aladin can omit ranked products while counting them in the total.
+    // Only accept a short page when the entire list and its closing toolbar are present.
+    if (!list.next().is("#Search3_Result_Tool") || list.children().length !== boxes.length
+      || (!items.length && compact(list.text()))) changed();
+  }
   return { items, totalResults, page: requestedPage, pageSize };
 }
 
@@ -65,7 +81,7 @@ export function parseProductPage(html: string, itemId: string): AladinBookItem {
   const link = safeLink(meta("url") ?? undefined);
   const title = compact($(".Ere_bo_title").first().text()) || meta("title")?.split(" | ")[0] || "";
   if (!link || new URL(link).searchParams.get("ItemId") !== itemId || !title || !meta("site_name")) changed();
-  const isbn = normalizedIsbn(meta("barcode"));
+  const isbn = catalogIsbn(meta("barcode"));
   const date = $(".Ere_sub2_title").text().match(/(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)/)?.[0] ?? null;
   const categoryName = compact($("#ulCategory > li").first().text()).replace(/더보기|접기/g, "").trim() || null;
   return { itemId, title, author: meta("author"), description: meta("description"), isbn: isbn?.length === 10 ? isbn : null,

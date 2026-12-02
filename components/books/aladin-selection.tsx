@@ -144,9 +144,10 @@ export function AladinSelection({ query, initial, initialOptions, selectedBookId
   for (const item of target ? selection : byPublication(selection)) numbering.set(item.key, item.sideStory ? null : nextVolume++);
   const keys = result?.items.filter((item) => !item.owned).map((item) => aladinItemKey(item)).filter((key): key is string => Boolean(key)) ?? [];
   const ready = manual && !direct && Boolean(result);
+  const canAddBookOnly = manual && !target && result?.totalResults === 0;
   const submitLabel = saving ? "등록 중" : manual && direct ? "책 추가" : manual && !result ? "추가 예정 확인"
-    : ready && !result?.items.length && !target ? "책만 추가" : `${selection.length}권 추가`;
-  const submitButton = <button type="submit" className="button" disabled={saving || loading || ((!manual || ready) && !selection.length && !(!target && manual && !result?.items.length))}>
+    : canAddBookOnly ? "책만 추가" : `${selection.length}권 추가`;
+  const submitButton = <button type="submit" className="button" disabled={saving || loading || ((!manual || ready) && !selection.length && !canAddBookOnly)}>
     {submitLabel}</button>;
   if (!manual && !result) return showTargetPicker ? <ExistingBookSelect initialOptions={initialOptions} selected={target} onChange={setTarget} showNewBookButton={false}/> : null;
   return <section className="stack-md" aria-label={manual ? "책 직접 추가" : "알라딘 선택 등록"}>
@@ -210,7 +211,8 @@ export function AladinSelection({ query, initial, initialOptions, selectedBookId
               {item.description && <p className="muted search-description">{item.description}</p>}
             </div></article>;
         })}</div>
-        {!result.items.length && <p className="empty">{target ? "기존 책에 추가할 알라딘 항목이 없습니다." : "검색 결과가 없습니다. 입력한 정보로 책만 추가할 수 있습니다."}</p>}
+        {!result.items.length && <p className="empty">{result.totalResults > 0 ? "이 페이지에 표시된 알라딘 상품이 없습니다."
+          : target ? "기존 책에 추가할 알라딘 항목이 없습니다." : "검색 결과가 없습니다. 입력한 정보로 책만 추가할 수 있습니다."}</p>}
         <p className="muted small">{target ? "직접 체크하면 체크한 순서대로 권차를 붙입니다. 일괄 선택은 출간일이 빠른 순서이며, 같은 출간일은 제목의 숫자 순서를 따릅니다." : "출간일이 빠른 책부터 권차를 붙입니다. 같은 출간일은 제목의 숫자 순서를 따르며, 출간일이 없으면 마지막에 배치합니다."} 외전은 정규 권차에서 제외합니다.</p>
         <div className={`aladin-results-footer${manual ? " aladin-results-footer-manual" : ""}`}>
         <Pagination page={result.page} totalPages={totalPages} label="알라딘 검색 페이지" className="aladin-pagination" disabled={loading || saving} onPageChange={page => void loadPage(page)}/>
