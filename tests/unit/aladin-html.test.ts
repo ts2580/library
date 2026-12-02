@@ -21,6 +21,20 @@ describe('captured public Aladin pages',()=>{
   expect(()=>parseSearchPage('<html><body>점검 중</body></html>',1)).toThrow();
   expect(()=>parseSearchPage(fixture('search').replace('itemid="253997222"',''),1)).toThrow();
  });
+ it('keeps the advertised total when Aladin omits a ranked product from a complete results list',()=>{
+  // With two items per page, page 3 of this title search only renders rank 6.
+  const card = '<div class="ss_book_box" itemid="398418968"><div>6.</div><div class="ss_book_list"><a class="bo3">황천의 츠가이 11 (특별판)</a></div></div>';
+  const html = `<p>검색한 결과 총 18건입니다.</p><form id="Search3_Form"><input name="ViewRowCount" value="2"></form>
+    <a class="numon">3</a><div id="Search3_Result">${card}</div><div id="Search3_Result_Tool"></div>`;
+  const parsed = parseSearchPage(html, 3);
+  expect(parsed).toMatchObject({ totalResults: 18, pageSize: 2, page: 3, items: [{ itemId: '398418968' }] });
+  expect(parseSearchPage(html.replace(card, ''), 3).items).toEqual([]);
+  for (const damaged of [
+    html.replace('Search3_Result_Tool', 'unknown'), html.replace('ss_book_box', 'unknown'),
+    html.replace('itemid', 'unknown'), html.replace('bo3', 'unknown'), html.replace(card, card + card),
+    html.replace(card, '점검 중'),
+  ]) expect(() => parseSearchPage(damaged, 3)).toThrow();
+ });
  it('extracts exact product ISBN, summary and publication date',()=>{
   expect(parseProductPage(fixture('product'),'208556')).toMatchObject({isbn13:'9780590353427',pubDate:'1999-10-01',priceSales:7300});
   expect(()=>parseProductPage(fixture('product'),'226560')).toThrow();
