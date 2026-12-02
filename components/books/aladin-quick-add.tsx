@@ -101,7 +101,8 @@ export function AladinQuickAdd({ initialQuery = "", initial = null, targetBook, 
     {result && <>
       <p className="muted" role="status">검색 결과 {result.totalResults}건 · {result.page}페이지</p>
       <div className="stack-md">{result.items.map((item, index) => <QuickAddItem key={`${searched}:${result.page}:${aladinItemKey(item) ?? index}`} item={item} query={searched} page={result.page} targetBook={targetBook} categories={categories}/>)}</div>
-      {!result.items.length && <p className="empty">검색 결과가 없습니다. 직접 입력으로 권을 추가할 수 있습니다.</p>}
+      {!result.items.length && <p className="empty">{result.totalResults > 0 ? "이 페이지에 표시된 알라딘 상품이 없습니다."
+        : "검색 결과가 없습니다. 직접 입력으로 권을 추가할 수 있습니다."}</p>}
       <Pagination page={result.page} totalPages={Math.min(50, Math.ceil(result.totalResults / Math.max(1, result.pageSize)))} label="알라딘 한 권 검색 페이지" disabled={loading} onPageChange={page => void search(searched, page)}/>
     </>}
   </section>;
