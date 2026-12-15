@@ -35,6 +35,15 @@ describe('captured public Aladin pages',()=>{
     html.replace(card, '점검 중'),
   ]) expect(() => parseSearchPage(damaged, 3)).toThrow();
  });
+ it.each([1, 2])('rejects nested search cards even with the closing toolbar and %i advertised results', total => {
+  const html = `<p>검색한 결과 총 ${total}건입니다.</p><form id="Search3_Form"><input name="ViewRowCount" value="2"></form>
+    <div id="Search3_Result">
+      <div class="ss_book_box" itemid="101"><div class="ss_book_list"><a class="bo3">첫 권</a></div>
+        <div class="ss_book_box" itemid="102"><div class="ss_book_list"><a class="bo3">둘째 권</a></div></div>
+      </div>
+    </div><div id="Search3_Result_Tool"></div>`;
+  expect(() => parseSearchPage(html, 1)).toThrow(expect.objectContaining({ code: 'ALADIN_FORMAT_CHANGED' }));
+ });
  it('extracts exact product ISBN, summary and publication date',()=>{
   expect(parseProductPage(fixture('product'),'208556')).toMatchObject({isbn13:'9780590353427',pubDate:'1999-10-01',priceSales:7300});
   expect(()=>parseProductPage(fixture('product'),'226560')).toThrow();
