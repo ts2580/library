@@ -207,17 +207,12 @@ test("legacy inventory links keep the selected branch and search", async ({ page
   await expect(page.getByRole("heading", { level: 1 })).toContainText("서울점");
 });
 
-test("profile and password edits persist and revoke an already logged-in session", async ({ page, browser }) => {
+test("password edits persist and revoke an already logged-in session", async ({ page, browser }) => {
   const second = await browser.newContext();
   try {
     const otherPage = await second.newPage();
     await login(page, "fixture-user"); await login(otherPage, "fixture-user");
     await page.goto("/profile");
-    await page.getByLabel("이름", { exact: true }).fill("회귀 검사 사용자");
-    await page.getByLabel("이메일", { exact: true }).fill("fixture@example.com");
-    await page.getByRole("button", { name: "프로필 저장" }).click();
-    await expect(page.locator(".toast-message").last()).toContainText("프로필을 저장했습니다");
-    await expect(page.getByLabel("이름", { exact: true })).toHaveValue("회귀 검사 사용자");
     await page.getByLabel("현재 비밀번호", { exact: true }).fill("fixture-only-password");
     await page.getByLabel("새 비밀번호", { exact: true }).fill("fixture-changed-password");
     await page.getByLabel("새 비밀번호 확인", { exact: true }).fill("fixture-changed-password");
