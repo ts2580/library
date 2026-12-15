@@ -43,6 +43,8 @@ export interface VolumeDetail {
 
 export interface BookDetail extends BookListItem {
   totalVolume: string | null;
+  nextVolume: number;
+  volumePage: { query: string; page: number; totalPages: number; totalCount: number };
   volumes: VolumeDetail[];
 }
 

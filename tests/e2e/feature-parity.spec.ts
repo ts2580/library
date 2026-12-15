@@ -326,8 +326,8 @@ test("book edits, metadata enrichment, purchase state and bulk deletion persist"
   await volume.getByLabel("저자", { exact: true }).press("Enter");
   await expect(volume.locator(".status-badge")).toHaveText("구매 완료");
   await expect(volume.getByRole("dialog")).toBeHidden();
-  await page.getByLabel("모든 권 선택", { exact: true }).check();
-  await expect(page.getByLabel(/삭제 선택/)).toHaveCount(2);
+  await page.getByLabel("모든 권", { exact: true }).check();
+  await expect(page.getByRole("checkbox", { name: / 삭제$/ })).toHaveCount(2);
   page.once("dialog", (dialog) => dialog.dismiss());
   await page.getByRole("button", { name: "선택한 권 삭제 (2)", exact: true }).click();
   await expect(page.locator(".volume-card")).toHaveCount(2);
