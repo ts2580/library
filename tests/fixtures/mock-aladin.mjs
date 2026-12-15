@@ -35,6 +35,10 @@ globalThis.fetch=async function(input,init){
    return html(searchPage([{...item('9788989571146'),title:'쿠키 표지 테스트',cover}]));
   }
   if(query.startsWith('검색결과없음'))return html(searchPage([],{page,total:0}));
+  if(query==='첫페이지누락검증' && page===1){
+   return html(searchPage([],{page,pageSize:2,total:4}).replace('</body>',
+    '<div id="Search3_Result"></div><div id="Search3_Result_Tool"></div></body>'));
+  }
   if(query.startsWith('상세필터검증')){
    const expected={SearchTarget:'Foreign',SortOrder:'2',ViewRowCount:'10',KeyRecentPublish:'3',CategorySearch:'123',OutStock:'1'};
    if(!url.searchParams.has('KeyPublisher')||Object.entries(expected).some(([k,v])=>url.searchParams.get(k)!==v))return html('<p>Lost search filters</p>');
