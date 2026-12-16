@@ -33,12 +33,19 @@ test("redirect notifications float outside page layout and are consumed without 
   await expect(page.locator(".toast")).toHaveCount(0);
 });
 
-test("repeated saves show a new toast and automatically dismiss it", async ({ page }) => {
+test("successive profile changes show a new toast and automatically dismiss it", async ({ page }, testInfo) => {
   await login(page);
   await page.goto("/profile");
-  for (let attempt = 0; attempt < 2; attempt++) {
-    await page.getByRole("button", { name: "프로필 저장", exact: true }).click();
-    const toast = page.locator(".toast").filter({ hasText: "프로필을 저장했습니다" });
+  const category = `알림 검증 ${testInfo.project.name}`;
+  const panel = page.getByRole("region", { name: "카테고리 관리" });
+  await panel.getByLabel("새 카테고리").fill(category);
+  for (const action of ["추가", "삭제"]) {
+    if (action === "추가") await panel.getByRole("button", { name: "카테고리 추가" }).click();
+    else {
+      page.once("dialog", dialog => dialog.accept());
+      await panel.locator("li").filter({ hasText: category }).getByRole("button", { name: "삭제" }).click();
+    }
+    const toast = page.locator(".toast").filter({ hasText: `카테고리를 ${action}했습니다` });
     await expect(toast).toBeVisible();
     await expect(page).toHaveURL(/\/profile$/);
     await page.mouse.move(0, 0);

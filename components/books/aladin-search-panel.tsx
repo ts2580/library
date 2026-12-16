@@ -31,7 +31,7 @@ export function AladinSearchPanel({ query, result, searchOptions, options, selec
     if (!book) return;
     const title = book.name.trim().slice(0, 200);
     setKeyword(title); setQueryType("Title");
-    if (result?.items.length || !searchForm.current) return;
+    if (result?.totalResults || !searchForm.current) return;
     const params = new URLSearchParams();
     for (const [key, value] of new FormData(searchForm.current)) if (typeof value === "string") params.append(key, value);
     params.set("queryType", "Title"); params.set("query", title); params.set("bookId", String(book.id));

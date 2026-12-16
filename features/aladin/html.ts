@@ -48,6 +48,8 @@ export function parseSearchPage(html: string, requestedPage: number): AladinSear
   const items: AladinBookItem[] = [];
   const list = $("#Search3_Result");
   const boxes = list.length ? list.children(".ss_book_box") : $(".ss_book_box[itemid]");
+  // A nested card would be silently folded into its parent, even on a full page.
+  if (list.length && list.find(".ss_book_box").length !== boxes.length) changed();
   boxes.each((_i, element) => {
     const box = $(element), itemId = box.attr("itemid") ?? "";
     const title = compact(box.find(".ss_book_list .bo3").first().text());

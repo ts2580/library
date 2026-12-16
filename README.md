@@ -2,9 +2,9 @@
 
 도서·권 관리, 알라딘 검색·등록, 직배송·우주점 중고 재고 조회를 제공하는 책장입니다. Next.js·React·TypeScript·Drizzle·SQLite를 사용합니다.
 
-**정식 버전 4.4.1** · [변경 내용과 업데이트 안내](https://github.com/ts2580/library/releases/tag/v4.4.1)
+**정식 버전 4.5.0** · [변경 내용과 업데이트 안내](https://github.com/ts2580/library/releases/tag/v4.5.0)
 
-지점 재고에서 권마다 중고 매물의 등급과 가격을 비교하고 구매하거나 장바구니에 담을 매물을 선택할 수 있습니다. 같은 화면에서 워커의 마지막 신호와 내 작업의 최장 대기 시간도 확인할 수 있습니다.
+책 상세에서 권차·제목·저자·ISBN으로 해당 책의 권을 검색하고 10권씩 볼 수 있습니다. Linux에서는 `./start.sh`로 웹과 워커를 함께 시작하거나 재시작할 수 있습니다.
 
 ## 주요 기능
 
@@ -42,6 +42,18 @@ npm run start
 npm run worker
 ```
 
+Linux에서 터미널을 닫아도 계속 실행하려면 시작·종료 스크립트를 사용합니다. Bash와 `flock`(util-linux)이 필요하며, 웹과 워커를 함께 관리합니다.
+
+```bash
+npm run build       # 최초 실행 또는 코드 변경 후
+./start.sh          # 백그라운드 시작 또는 재시작 (npm run start:bg)
+./stop.sh           # 웹·워커 종료 (npm run stop:bg)
+npm run status:bg   # 실행 상태
+tail -f .bookshelf.log
+```
+
+개발 모드는 `./start.sh --dev`, 포트 변경은 `PORT=25649 ./start.sh`로 실행합니다. 이미 이 스크립트로 시작한 웹과 워커가 있으면 둘 다 종료한 뒤 지정한 모드와 포트로 다시 시작합니다. 15초 안에 종료되지 않으면 재시작을 중단합니다. 개발 모드도 `./stop.sh`로 종료합니다. PID는 `.bookshelf.pid`, 누적 로그는 `.bookshelf.log`에 저장합니다. 시작 명령은 초기 프로세스 실패를 확인하며, 서비스 준비 여부는 로그와 `/api/health`에서 확인합니다. 재부팅 후 자동 시작은 설정하지 않습니다.
+
 웹·워커·DB CLI는 루트 `.env`와 동일한 데이터 경로를 사용합니다. 운영 HTTPS 프록시는 `X-Forwarded-Proto`를 전달하며, 필요하면 `BOOKSHELF_COOKIE_SECURE=true` 또는 내부 HTTP의 `false`를 지정합니다. 개발 프록시는 `next.config.ts`의 `allowedDevOrigins`와 WebSocket 전달 설정을 맞춥니다. Nginx Proxy Manager에서는 `Websockets Support`를 켭니다.
 
 ## Docker
@@ -52,9 +64,9 @@ npm run worker
 docker compose up -d --build
 ```
 
-기존 `Bookshelf-next`·`Bookshelf` 볼륨을 사용하는 설치는 [발행용 Compose](docker-compose.release.yml)를 사용합니다. 기본 이미지는 `trstyq/bookshelf:4.4.1`입니다. 다른 버전을 선택하려면 `.env`의 `BOOKSHELF_IMAGE`를 지정합니다.
+기존 `Bookshelf-next`·`Bookshelf` 볼륨을 사용하는 설치는 [발행용 Compose](docker-compose.release.yml)를 사용합니다. 기본 이미지는 `trstyq/bookshelf:4.5.0`입니다. 다른 버전을 선택하려면 `.env`의 `BOOKSHELF_IMAGE`를 지정합니다.
 
-업데이트 전 DB·표지를 백업하고 기존 `.env`와 실제 볼륨 이름을 확인합니다. 기존 웹·워커를 종료한 뒤 같은 버전으로 함께 교체합니다.
+4.4.1에서 4.5.0으로 업데이트할 때 DB 스키마 16을 그대로 사용합니다. 기존 `.env`와 볼륨 이름을 확인하고 웹·워커를 종료한 뒤 DB·표지·쿠키 암호화 키를 포함한 데이터 디렉터리를 백업합니다. 웹과 워커는 같은 버전으로 함께 교체합니다.
 
 ```bash
 docker compose -f docker-compose.release.yml pull
@@ -123,9 +135,9 @@ npm run db:verify
 단위·통합·Playwright 검사는 임시 DB·계정과 알라딘 HTML fixture를 사용합니다. Playwright는 `25648` 웹과 별도 워커를 시작합니다. `db:verify`는 설정된 실제 DB를 대상으로 bootstrap과 무결성 검사를 수행합니다.
 
 ```bash
-docker build -t bookshelf:4.4.1-local .
-npm run test:docker -- bookshelf:4.4.1-local
-CLEANUP_DOCKER_IMAGE=bookshelf:4.4.1-local npm run test:cleanup:docker
+docker build -t bookshelf:4.5.0-local .
+npm run test:docker -- bookshelf:4.5.0-local
+CLEANUP_DOCKER_IMAGE=bookshelf:4.5.0-local npm run test:cleanup:docker
 ```
 
 Docker 검사는 격리된 컨테이너·볼륨을 사용합니다. 관리자 원본 정리 API, 데이터·백업 보존과 인증된 표지 접근도 검증합니다.

@@ -1,6 +1,6 @@
 {
   "name": "bookshelf",
-  "version": "4.4.1",
+  "version": "4.5.0",
   "private": true,
   "allowScripts": {
     "better-sqlite3": true,
@@ -18,6 +18,9 @@
     "package:npm": "node scripts/package-npm.mjs",
     "test:npm": "node scripts/verify-npm.mjs",
     "start": "next start -p 25647",
+    "start:bg": "bash start.sh",
+    "stop:bg": "bash stop.sh",
+    "status:bg": "bash scripts/background.sh status",
     "worker": "node --conditions=react-server --import tsx worker/worker.ts",
     "worker:dev": "node --conditions=react-server --import tsx --watch worker/worker.ts",
     "db:generate": "drizzle-kit generate",
