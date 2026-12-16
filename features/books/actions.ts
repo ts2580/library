@@ -8,7 +8,7 @@ import { enrichMissingBookInfo } from "@/features/books/enrichment";
 import { errorCode, errorMessage, errorParams } from "@/lib/errors";
 import { entityIdSchema } from "@/features/books/validation";
 import type { VolumeSaveResult } from "@/features/books/types";
-import { bookDeletedHref, bookDetailHref, bookReturnTo } from "@/features/books/navigation";
+import { bookDeletedHref, bookDetailHref, bookReturnTo, volumeListHref, type VolumeLocation } from "@/features/books/navigation";
 import { getBranchInventory } from "@/features/inventory/queries";
 
 function text(formData: FormData, key: string): string {
@@ -163,30 +163,30 @@ export async function saveVolumeAction(formData: FormData): Promise<VolumeSaveRe
   }
 }
 
-export async function deleteVolumeAction(formData: FormData): Promise<never> {
+export async function deleteVolumeAction(location: VolumeLocation, formData: FormData): Promise<never> {
   const user = await requireUser();
   const bookId = entityIdOrRedirect(formData, "bookId", "/books");
   const volumeId = entityIdOrRedirect(formData, "volumeId", `/books/${bookId}`);
   try {
     deleteVolume(user.id, bookId, volumeId);
   } catch (error) {
-    redirect(bookDetailHref(bookId, formData.get("returnTo"), errorParams(error)));
+    redirect(volumeListHref(bookId, formData.get("returnTo"), location, errorParams(error)));
   }
   revalidatePath(`/books/${bookId}`);
   revalidatePath("/books");
   revalidatePath("/dashboard");
   revalidatePath("/inventory");
-  redirect(bookDetailHref(bookId, formData.get("returnTo"), { message: "권을 삭제했습니다." }));
+  redirect(volumeListHref(bookId, formData.get("returnTo"), location, { message: "권을 삭제했습니다." }));
 }
 
-export async function deleteVolumesAction(formData: FormData): Promise<never> {
+export async function deleteVolumesAction(location: VolumeLocation, formData: FormData): Promise<never> {
   const user = await requireUser();
   const bookId = entityIdOrRedirect(formData, "bookId", "/books");
   let count: number;
   try { count = deleteVolumes(user.id, bookId, formData.getAll("volumeIds")); }
-  catch (error) { redirect(bookDetailHref(bookId, formData.get("returnTo"), errorParams(error))); }
+  catch (error) { redirect(volumeListHref(bookId, formData.get("returnTo"), location, errorParams(error))); }
   for (const route of [`/books/${bookId}`, "/books", "/products", "/dashboard", "/inventory"]) revalidatePath(route);
-  redirect(bookDetailHref(bookId, formData.get("returnTo"), { message: `${count}개 권을 삭제했습니다.` }));
+  redirect(volumeListHref(bookId, formData.get("returnTo"), location, { message: `${count}개 권을 삭제했습니다.` }));
 }
 
 export async function enrichBookInfoAction(formData: FormData): Promise<never> {

@@ -31,15 +31,64 @@ async function withBook(page: Page, run: (db: Database.Database, bookId: number,
   }
 }
 
+test("volume search and page navigation keep the list origin and limit bulk selection to the visible page", async ({ page }, testInfo) => {
+  await withBook(page, async (_db, bookId) => {
+    const origin = "/books?title=series&page=3";
+    await page.goto(`/books/${bookId}?returnTo=${encodeURIComponent(origin)}`);
+    const cards = page.locator(".volume-card");
+    const search = page.getByRole("searchbox", { name: "이 책에서 권 검색" });
+    const selectPage = page.getByLabel("이 페이지 전체", { exact: true });
+    await expect(cards).toHaveCount(10);
+    await expect(cards.last()).toContainText("10권 ·");
+    await selectPage.check();
+    await expect(page.getByRole("button", { name: "선택한 권 삭제 (10)" })).toBeEnabled();
+    await page.getByRole("navigation", { name: "권 목록 하단 페이지" }).getByRole("link", { name: "다음 페이지" }).click();
+    await expect(cards).toHaveCount(8);
+    await expect(cards.first()).toContainText("11권 ·");
+    await expect(selectPage).not.toBeChecked();
+    await expect(search).toBeInViewport();
+    await search.fill("1권");
+    await search.press("Enter");
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first()).toContainText("1권 · 스크롤 검증 1권");
+    await expect(page.getByText("검색 1권 / 전체 18권")).toBeVisible();
+    await page.getByRole("button", { name: "직접 추가", exact: true }).click();
+    await expect(page.getByLabel("권차", { exact: true })).toHaveValue("19");
+    await page.getByRole("button", { name: "직접 추가", exact: true }).click();
+    await search.fill("없는 제목");
+    await search.press("Enter");
+    await expect(page.getByText("검색 결과가 없습니다.")).toBeVisible();
+    await page.getByRole("link", { name: "초기화" }).click();
+    await expect(search).toHaveValue("");
+    await expect(cards).toHaveCount(10);
+    await search.fill("검증");
+    await page.getByRole("button", { name: "검색", exact: true }).click();
+    await expect(page.getByText("검색 18권 / 전체 18권")).toBeVisible();
+    await page.getByRole("navigation", { name: "권 목록 상단 페이지" }).getByRole("link", { name: "2페이지" }).click();
+    await expect(cards).toHaveCount(8);
+    await expect(search).toHaveValue("검증");
+    await expect(page.getByRole("link", { name: "← 이전 목록" })).toHaveAttribute("href", origin);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath("volume-search.png") });
+    await selectPage.check();
+    page.once("dialog", dialog => dialog.accept());
+    await page.getByRole("button", { name: "선택한 권 삭제 (8)" }).click();
+    await expect(page.getByText("검색 10권 / 전체 10권")).toBeVisible();
+    await expect(cards).toHaveCount(10);
+    await expect(cards.last()).toContainText("10권 ·");
+  });
+});
+
 test("first and repeated purchase saves keep the page scroll position and close the details dialog", async ({ page }, testInfo) => {
   await withBook(page, async (db, bookId) => {
-    await page.route(`**/books/${bookId}`, async route => {
+    await page.route(`**/books/${bookId}**`, async route => {
       if (route.request().method() === "POST") await new Promise(resolve => setTimeout(resolve, 300));
       await route.continue();
     });
-    const card = page.locator(".volume-card").filter({ has: page.getByRole("heading", { name: "12권 · 스크롤 검증 12권", exact: true }) });
+    await page.getByRole("navigation", { name: "권 목록 상단 페이지" }).getByRole("link", { name: "2페이지" }).click();
+    const card = page.locator(".volume-card").filter({ has: page.getByRole("heading", { name: "17권 · 스크롤 검증 17권", exact: true }) });
     const trigger = card.getByRole("button", { name: "상세정보", exact: true });
-    const modal = page.getByRole("dialog", { name: "12권 · 스크롤 검증 12권", exact: true });
+    const modal = page.getByRole("dialog", { name: "17권 · 스크롤 검증 17권", exact: true });
     for (const purchased of [true, false, true]) {
       await trigger.scrollIntoViewIfNeeded();
       await trigger.click();
@@ -50,12 +99,12 @@ test("first and repeated purchase saves keep the page scroll position and close 
       await modal.getByRole("button", { name: "저장", exact: true }).click();
       await expect(modal).toBeHidden();
       await expect(page.locator(".toast").filter({ hasText: "권 정보를 수정했습니다." })).toBeVisible();
-      await expect.poll(() => (db.prepare("SELECT ispurchased FROM book_volumes WHERE book=? AND volume=12").get(bookId) as { ispurchased: number }).ispurchased).toBe(Number(purchased));
+      await expect.poll(() => (db.prepare("SELECT ispurchased FROM book_volumes WHERE book=? AND volume=17").get(bookId) as { ispurchased: number }).ispurchased).toBe(Number(purchased));
       await expect.poll(() => page.evaluate(() => document.body.style.overflow)).not.toBe("hidden");
       await expect.poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThan(3);
       if (purchased) await expect(card.locator(".status-badge")).toHaveText("구매 완료");
       else await expect(card.locator(".status-badge")).toHaveCount(0);
-      await expect(page).toHaveURL(new RegExp(`/books/${bookId}$`));
+      await expect(page).toHaveURL(`/books/${bookId}?volumePage=2#volumes-heading`);
     }
     await page.screenshot({ path: testInfo.outputPath("purchase-save-scroll-preserved.png") });
   });
@@ -63,9 +112,10 @@ test("first and repeated purchase saves keep the page scroll position and close 
 
 test("an invalid modal save keeps edited values and scroll, then permits a successful keyboard save", async ({ page }) => {
   await withBook(page, async (db, bookId) => {
-    const card = page.locator(".volume-card").filter({ has: page.getByRole("heading", { name: "12권 · 스크롤 검증 12권", exact: true }) });
+    await page.getByRole("navigation", { name: "권 목록 상단 페이지" }).getByRole("link", { name: "2페이지" }).click();
+    const card = page.locator(".volume-card").filter({ has: page.getByRole("heading", { name: "17권 · 스크롤 검증 17권", exact: true }) });
     await card.getByRole("button", { name: "상세정보", exact: true }).click();
-    const modal = page.getByRole("dialog", { name: "12권 · 스크롤 검증 12권", exact: true });
+    const modal = page.getByRole("dialog", { name: "17권 · 스크롤 검증 17권", exact: true });
     const before = await page.evaluate(() => window.scrollY);
     await modal.getByLabel("가격", { exact: true }).fill("invalid");
     await modal.getByLabel("구매 완료", { exact: true }).check();
@@ -76,13 +126,13 @@ test("an invalid modal save keeps edited values and scroll, then permits a succe
     await expect(modal).toBeVisible();
     await expect(modal.getByLabel("가격", { exact: true })).toHaveValue("invalid");
     await expect(modal.getByLabel("구매 완료", { exact: true })).toBeChecked();
-    expect((db.prepare("SELECT ispurchased FROM book_volumes WHERE book=? AND volume=12").get(bookId) as {ispurchased:number}).ispurchased).toBe(0);
+    expect((db.prepare("SELECT ispurchased FROM book_volumes WHERE book=? AND volume=17").get(bookId) as {ispurchased:number}).ispurchased).toBe(0);
     await modal.getByLabel("가격", { exact: true }).fill("1000");
     await modal.getByLabel("저자", { exact: true }).press("Enter");
     await expect(modal).toBeHidden();
     await expect(card.locator(".status-badge")).toHaveText("구매 완료");
     await expect.poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThan(3);
-    await expect(page).toHaveURL(new RegExp(`/books/${bookId}$`));
+    await expect(page).toHaveURL(`/books/${bookId}?volumePage=2#volumes-heading`);
   });
 });
 

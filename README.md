@@ -44,6 +44,18 @@ npm run start
 npm run worker
 ```
 
+Linux에서 터미널을 닫아도 계속 실행하려면 시작·종료 스크립트를 사용합니다. Bash와 `flock`(util-linux)이 필요하며, 웹과 워커를 함께 관리합니다.
+
+```bash
+npm run build       # 최초 실행 또는 코드 변경 후
+./start.sh          # 백그라운드 시작 또는 재시작 (npm run start:bg)
+./stop.sh           # 웹·워커 종료 (npm run stop:bg)
+npm run status:bg   # 실행 상태
+tail -f .bookshelf.log
+```
+
+개발 모드는 `./start.sh --dev`, 포트 변경은 `PORT=25649 ./start.sh`로 실행합니다. 이미 이 스크립트로 시작한 웹과 워커가 있으면 둘 다 종료한 뒤 지정한 모드와 포트로 다시 시작합니다. 15초 안에 종료되지 않으면 재시작을 중단합니다. 개발 모드도 `./stop.sh`로 종료합니다. PID는 `.bookshelf.pid`, 누적 로그는 `.bookshelf.log`에 저장합니다. 시작 명령은 초기 프로세스 실패를 확인하며, 서비스 준비 여부는 로그와 `/api/health`에서 확인합니다. 재부팅 후 자동 시작은 설정하지 않습니다.
+
 웹·워커·DB CLI는 루트 `.env`와 동일한 데이터 경로를 사용합니다. 운영 HTTPS 프록시는 `X-Forwarded-Proto`를 전달하며, 필요하면 `BOOKSHELF_COOKIE_SECURE=true` 또는 내부 HTTP의 `false`를 지정합니다. 개발 프록시는 `next.config.ts`의 `allowedDevOrigins`와 WebSocket 전달 설정을 맞춥니다. Nginx Proxy Manager에서는 `Websockets Support`를 켭니다.
 
 ## Docker

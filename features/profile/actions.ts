@@ -8,7 +8,7 @@ import { members } from "@/db/schema";
 import { requireUser } from "@/features/auth/authorization";
 import { hashPassword, verifyPassword } from "@/features/auth/password";
 import { createSession, CredentialsChangedError } from "@/features/auth/session";
-import { passwordChangeSchema, profileSchema } from "@/features/profile/validation";
+import { passwordChangeSchema } from "@/features/profile/validation";
 import { errorCode, errorMessage } from "@/lib/errors";
 import { deleteWorkerCookie, saveWorkerCookie } from "@/features/aladin/worker-cookie";
 import { addCategory, removeCategory } from "@/features/books/categories";
@@ -40,22 +40,6 @@ export async function addProfileCategoryAction(formData: FormData): Promise<neve
 
 export async function deleteProfileCategoryAction(formData: FormData): Promise<never> {
   return changeCategory(formData, true);
-}
-
-export async function updateProfileAction(formData: FormData): Promise<never> {
-  const user = await requireUser();
-  const parsed = profileSchema.safeParse({
-    name: v(formData, "name"),
-    email: v(formData, "email"),
-    description: v(formData, "description")
-  });
-  if (!parsed.success) fail(parsed.error.issues[0]?.message ?? "입력값을 확인해 주세요.");
-  db.update(members).set({
-    name: parsed.data.name || null,
-    email: parsed.data.email || null,
-    description: parsed.data.description || null
-  }).where(eq(members.id, user.id)).run();
-  redirect(`/profile?message=${encodeURIComponent("프로필을 저장했습니다.")}`);
 }
 
 export async function changePasswordAction(formData: FormData): Promise<never> {

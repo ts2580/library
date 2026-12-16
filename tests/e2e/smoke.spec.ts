@@ -356,15 +356,27 @@ test("profile saves, replaces and removes the signed-in user's inventory cookie"
   await page.getByRole("button", { name: "쿠키 저장" }).click();
   await expect(page.getByText("쿠키가 저장되어 있습니다.", { exact: true })).toBeVisible();
   await expect(input).toHaveValue("");
+  const replace = page.getByRole("button", { name: "쿠키 교체" });
+  const remove = page.getByRole("button", { name: "쿠키 삭제" });
+  for (const button of [replace, remove]) {
+    await expect(button).toHaveCSS("width", "104px");
+    await expect(button).toHaveCSS("height", "44px");
+  }
+  // Compare layout positions without the button's hover transform.
+  const [left, right] = await page.locator(".profile-cookie-actions button").evaluateAll(
+    (buttons: HTMLButtonElement[]) => buttons.map(button => ({ x: button.offsetLeft, y: button.offsetTop, width: button.offsetWidth }))
+  );
+  expect(right.y).toBe(left.y);
+  expect(right.x).toBeGreaterThan(left.x + left.width);
   await input.fill("demo=replacement");
-  await page.getByRole("button", { name: "쿠키 교체" }).click();
+  await replace.click();
   await expect(input).toHaveValue("");
   await page.goto("/inventory");
   await page.getByRole("button", { name: "갱신 시작", exact: true }).click();
   await expect(page.locator(".stock-card").filter({ hasText: "쿠키 확인점" })).toBeVisible({ timeout: 20_000 });
   await page.goto("/profile");
   await expect(input).toHaveValue("");
-  await page.getByRole("button", { name: "쿠키 삭제" }).click();
+  await remove.click();
   await expect(page.getByText("저장된 쿠키가 없습니다.", { exact: true })).toBeVisible();
   await page.goto("/inventory");
   await page.getByRole("button", { name: "갱신 시작", exact: true }).click();
