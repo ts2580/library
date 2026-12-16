@@ -279,6 +279,12 @@ test("selecting an existing book fills its title and only searches when there ar
   expect(new URL(page.url()).searchParams.get("bookId")).toBe("1");
   await expect(page.locator(".search-result-card")).toHaveCount(2);
 
+  await page.goto(`/aladin/search?query=${encodeURIComponent("검색결과없음")}`);
+  await expect(page.getByText("검색 결과가 없습니다. 입력한 정보로 책만 추가할 수 있습니다.")).toBeVisible();
+  await chooseBook();
+  await expect.poll(() => new URL(page.url()).searchParams.get("query")).toBe("마이그레이션 테스트 책");
+  await expect(page.locator(".search-result-card")).toHaveCount(2);
+
   await page.goto(`/aladin/search?query=retain-results-${testInfo.project.name}&queryType=Author`);
   const url = page.url();
   await page.getByLabel("선택 선택 샘플 1-1", { exact: true }).check();
@@ -301,6 +307,29 @@ test("selecting an existing book fills its title and only searches when there ar
   await page.waitForTimeout(500);
   await expect(page).toHaveURL(url);
   expect(searches).toEqual([]);
+});
+
+test("selecting an existing book preserves page two after an empty first page", async ({ page }) => {
+  await login(page);
+  await page.goto(`/aladin/search?query=${encodeURIComponent("첫페이지누락검증")}`);
+  await expect(page.getByText("이 페이지에 표시된 알라딘 상품이 없습니다.")).toBeVisible();
+  await page.getByRole("button", { name: "다음 페이지", exact: true }).click();
+  const selected = page.getByLabel("선택 선택 샘플 2-1", { exact: true });
+  await selected.check();
+  const url = page.url();
+  const searches: string[] = [];
+  page.on("request", request => {
+    if (/\/(?:api\/)?aladin\/search\?/.test(request.url())) searches.push(request.url());
+  });
+  const target = page.getByRole("combobox", { name: "기존 책 검색", exact: true });
+  await target.fill("마이그레이션");
+  await page.getByRole("option").filter({ hasText: "마이그레이션 테스트 책" }).click();
+  await expect(target).toHaveValue("마이그레이션 테스트 책");
+  await expect(target).toBeEnabled();
+  await expect(page).toHaveURL(url);
+  expect(searches).toEqual([]);
+  await expect(selected).toBeChecked();
+  await expect(page.locator(".aladin-import-action").getByRole("button", { name: "1권 추가" })).toBeEnabled();
 });
 
 test("new-book registration asks for a category and retains selection across cancellation and a failed save", async ({ page }, testInfo) => {
