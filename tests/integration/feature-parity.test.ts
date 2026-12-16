@@ -71,6 +71,36 @@ async function workbookFile(workbook: ExcelJS.Workbook) {
 }
 
 describe("Java feature parity regressions", () => {
+  it("pages matching volumes within one book before joining stock and keeps full-book totals", () => {
+    sqlite.exec("INSERT INTO books(id,name,owner_id) VALUES(3,'다른 시리즈',1)");
+    for (let index = 1; index <= 22; index++) volume(index, 1, index);
+    volume(23, 1, null);
+    volume(24, 2, 1);
+    volume(25, 3, 1);
+    sqlite.exec(`
+      UPDATE book_volumes SET name='특별 수록' WHERE id % 2 = 0 OR id=25;
+      UPDATE book_volumes SET author='100%_!', isbn13='9780000000022' WHERE id=22;
+      INSERT INTO branchbook(book,book_volume_id,volume,branch,price) VALUES
+        (1,22,22,'A','2,000'),(1,22,22,'B','900');
+    `);
+    const first = getBookDetail(1, 1, { query: "특별" })!;
+    expect(first.volumePage).toMatchObject({ page: 1, totalCount: 11, totalPages: 2 });
+    expect(first.volumes.map(v => v.seq)).toEqual([2,4,6,8,10,12,14,16,18,20]);
+    expect(first).toMatchObject({ volumeCount: 23, nextVolume: 23 });
+    const last = getBookDetail(1, 1, { query: " 특별 ".normalize("NFD"), page: 99 })!;
+    expect(last.volumePage.page).toBe(2);
+    expect(last.volumes).toMatchObject([{ seq: 22, stockCount: 2, minStockPrice: 900 }]);
+    expect(getBookDetail(1, 1, { page: 3 })!.volumes.map(v => v.seq)).toEqual([21, 22, null]);
+    expect(getBookDetail(2, 1, { query: "특별" })).toBeNull();
+    const ids = (query: string) => getBookDetail(1, 1, { query })!.volumes.map(v => v.id);
+    expect(ids("2권")).toEqual([2]);
+    expect(ids("2")).toEqual([2]);
+    expect(ids("외전")).toEqual([23]);
+    expect(ids("9780000000022")).toEqual([22]);
+    expect(ids("%_!")).toEqual([22]);
+    expect(ids("검색 결과 없음")).toEqual([]);
+  });
+
   it("keeps explicit selection order for an existing book, including reselections and side stories", async () => {
     volume();
     api.mockResolvedValue({ startIndex: 1, itemsPerPage: 20, totalResults: 4, item: [1, 2, 3, 4].map(index => ({

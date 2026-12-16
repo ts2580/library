@@ -1,3 +1,8 @@
+.volume-search { display: flex; align-items: center; gap: 10px; }
+.volume-search .input { flex: 1; min-width: 0; }
+.volume-search .text-link { white-space: nowrap; }
+#volumes-heading { scroll-margin-top: 36px; }
+
 /* Give mobile titles and modal actions the full card width below the cover. */
 @media (max-width: 560px) {
   .volume-card { grid-template-columns: minmax(0, 1fr); }

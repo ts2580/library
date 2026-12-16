@@ -28,6 +28,7 @@ drizzle/meta/_journal.json.tmp
 /.logs/
 .bookshelf.pid
 .bookshelf.log
+.bookshelf.lock
 *.sqlite*
 .idea/
 *.iml

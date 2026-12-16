@@ -19,6 +19,15 @@ export function bookDetailHref(bookId: number, returnTo?: unknown, feedback?: st
   return `/books/${bookId}${query.size ? `?${query}` : ""}`;
 }
 
+export type VolumeLocation = { query: string; page: number };
+
+export function volumeListHref(bookId: number, returnTo: unknown, location: VolumeLocation, feedback?: string | Record<string, string>) {
+  const params = new URLSearchParams(feedback);
+  if (location.query) params.set("volumeQ", location.query);
+  if (location.page > 1) params.set("volumePage", String(location.page));
+  return bookDetailHref(bookId, returnTo, params.toString());
+}
+
 export function bookDeletedHref(returnTo: unknown): string {
   const url = new URL(bookReturnTo(returnTo), ORIGIN);
   url.searchParams.set("message", "책을 삭제했습니다.");
