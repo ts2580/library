@@ -65,7 +65,10 @@ globalThis.fetch=async function(input,init){
  }
  if(url.pathname.toLowerCase()==='/shop/usedshop/wuseditemall.aspx'){
   await new Promise(r=>setTimeout(r,150));
-  const page=usedPage(url.searchParams.get('ItemId'));
+  const id=url.searchParams.get('ItemId');
+  const page=usedPage(id, id==='9780000000111'
+    ? {printStatus:'절판',offers:[{kind:'direct'},{kind:'store'},{kind:'private',id:'88881'},{kind:'private',id:'88882'}]}
+    : id==='9780000000113' ? {printStatus:'절판',offers:[]} : {});
   return html(new Headers(init?.headers).get('cookie')==='demo=replacement' ? page.replaceAll('갱신 서울점','쿠키 확인점') : page);
  }
  throw new Error('Unexpected Aladin request in isolated HTML fixture');

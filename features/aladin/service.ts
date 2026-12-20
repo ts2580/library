@@ -102,14 +102,16 @@ async function exactProduct(isbn: string, group: AladinRequestGroup, freshDetail
   throw new AppError("ISBN이 일치하는 알라딘 상품을 확인하지 못했습니다.", "ALADIN_ITEM_NOT_FOUND", 502);
 }
 
-async function usedOffers(itemId: string, group: AladinRequestGroup): Promise<AladinBranchStock[]> {
+async function usedOffers(itemId: string, group: AladinRequestGroup) {
   const result: AladinBranchStock[] = [];
+  let outOfPrint: boolean | null = null;
   const seen = new Set<string>();
   let snapshot: string | undefined;
   let privateCount = 0;
   for (let page = 1; page <= 100; page++) {
     const url = `https://www.aladin.co.kr/shop/UsedShop/wuseditemall.aspx?ItemId=${itemId}&TabType=0&Fix=1&page=${page}`;
-    const current = parseUsedPage(await aladinHtml(url, group), itemId, 0, page);
+    const current = parseUsedPage(await aladinHtml(url, group), itemId, 0, page, page === 1 ? undefined : outOfPrint);
+    if (page === 1) outOfPrint = current.outOfPrint;
     const signature = JSON.stringify([current.count, current.pages, current.totals]);
     if (snapshot != null && signature !== snapshot) changed("조회 중 알라딘 재고가 변경되었습니다.");
     snapshot = signature;
@@ -122,14 +124,14 @@ async function usedOffers(itemId: string, group: AladinRequestGroup): Promise<Al
     if (seen.size > current.count) changed();
     if (current.count === 0 || page === current.pages) {
       const direct = result.filter(stock => stock.branch === "ALADIN_DROPSHIPPING").length;
-      const stores = result.length - direct;
+      const stores = result.filter(stock => stock.branch.startsWith("ALADIN_STORE_")).length;
       // Store tab counts include copies not listed as separate online offers.
       // Verify all rendered pages and exact non-store totals instead of equating copies with rows.
       if (direct !== current.totals.direct || privateCount !== current.totals.private
         || stores > current.totals.store || (current.totals.store > 0 && !stores)) {
         changed("알라딘 중고 목록의 건수를 확인하지 못했습니다.");
       }
-      return result;
+      return { itemId, offers: result, outOfPrint };
     }
   }
   changed("알라딘 재고 페이지 한도를 초과했습니다.");
@@ -165,7 +167,7 @@ async function inventoryOffers(isbn: string, link?: string | null) {
   const hint = productIdFromLink(link);
   if (workerCookieOwner.getStore() !== undefined) {
     const itemId = await verifyStockProduct(isbn, hint, false);
-    return { itemId, offers: await usedOffers(itemId, "inventory") };
+    return usedOffers(itemId, "inventory");
   }
 
   const known = sqlite.prepare("SELECT item_id AS itemId, verified_at AS verifiedAt FROM aladin_inventory_product WHERE isbn=?")
@@ -173,7 +175,7 @@ async function inventoryOffers(isbn: string, link?: string | null) {
   let failedListing: AppError | undefined;
   if (known) {
     try {
-      return { itemId: known.itemId, offers: await usedOffers(known.itemId, "inventory") };
+      return await usedOffers(known.itemId, "inventory");
     } catch (error) {
       if (!needsProductCheck(error)) throw error;
       failedListing = error;
@@ -187,26 +189,32 @@ async function inventoryOffers(isbn: string, link?: string | null) {
   const verifiedAt = Date.now();
   const itemId = await verifyStockProduct(isbn, failedListing ? null : hint, Boolean(failedListing));
   if (failedListing && itemId === known?.itemId) throw failedListing;
-  const offers = await usedOffers(itemId, "inventory");
+  const listing = await usedOffers(itemId, "inventory");
   sqlite.prepare(`INSERT INTO aladin_inventory_product(isbn,item_id,verified_at) VALUES(?,?,?)
     ON CONFLICT(isbn) DO UPDATE SET item_id=excluded.item_id, verified_at=excluded.verified_at
     WHERE excluded.verified_at >= aladin_inventory_product.verified_at`).run(isbn, itemId, verifiedAt);
-  return { itemId, offers };
+  return listing;
 }
 
 async function interactiveOffers(isbn: string) {
   const { itemId } = await exactProduct(isbn, "interactive");
   if (!itemId) changed();
-  return { itemId, offers: await usedOffers(itemId, "interactive") };
+  return usedOffers(itemId, "interactive");
 }
 
 export async function lookupUsedStocks(isbnInput: string, sourceInput?: string, group: AladinRequestGroup = "interactive", productLink?: string | null, ownerId?: number): Promise<StockLookupResult> {
   const isbn = isbn13Schema.parse(isbnInput), source = usedSourceSchema.parse(sourceInput);
   const lookup = async (): Promise<StockLookupResult> => {
-    const { itemId, offers } = group === "inventory" ? await inventoryOffers(isbn, productLink) : await interactiveOffers(isbn);
-    const stocks = offers.filter(stock => source === "all"
-      || (source === "dropshipping" ? stock.branch === "ALADIN_DROPSHIPPING" : stock.branch !== "ALADIN_DROPSHIPPING"));
-    return { successful: true, stocks, raw: { itemId, source }, partial: false };
+    const { itemId, offers, outOfPrint } = group === "inventory" ? await inventoryOffers(isbn, productLink) : await interactiveOffers(isbn);
+    const stocks = offers.filter(({ branch }) => {
+      switch (source) {
+        case "all": return true;
+        case "dropshipping": return branch === "ALADIN_DROPSHIPPING";
+        case "offstore": return branch.startsWith("ALADIN_STORE_");
+        case "seller": return branch.startsWith("ALADIN_SELLER_");
+      }
+    });
+    return { successful: true, stocks, outOfPrint, raw: { itemId, source }, partial: false };
   };
   try {
     if (ownerId !== undefined && hasWorkerCookie(ownerId)) {

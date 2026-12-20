@@ -325,6 +325,7 @@ export async function importExcelBackup(ownerId: number, file: File): Promise<Im
           .run(existing.id, previous.book, previous.volume);
         if ((previous.isbn13 || previous.isbn) !== (isbn13 || isbn10)) {
           sqlite.prepare("DELETE FROM branchbook WHERE book_volume_id=?").run(existing.id);
+          sqlite.prepare("UPDATE book_volumes SET out_of_print=NULL WHERE id=?").run(existing.id);
         } else {
           sqlite.prepare("UPDATE branchbook SET book=?,volume=? WHERE book_volume_id=?").run(bookId, volume, existing.id);
         }

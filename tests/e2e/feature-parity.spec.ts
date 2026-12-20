@@ -100,7 +100,7 @@ test("used inventory preserves source selection and shows individual store and d
   await expect(page.locator(".branch-card")).toHaveCount(1);
   await expect(page.locator(".branch-card")).toContainText("갱신 서울점");
   await expect(page.getByText("1개 지점 · 판매 상품 1건 · 최저 1,700원", { exact: true })).toBeVisible();
-  await expect(page.getByText("직배송·우주점 모두 전체 중고 목록에 표시된 상품별 가격입니다. 개인·전문 판매자는 제외합니다.", { exact: true })).toBeVisible();
+  await expect(page.getByText("표시 가격은 배송비를 제외한 상품 가격입니다. 판매자별 배송비는 구매 링크에서 확인하세요.", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });
 

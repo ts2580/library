@@ -41,16 +41,55 @@ test("book stock search replaces eligible inventory through the worker and leave
       await expect(page.locator(".toast").filter({ hasText: "책 재고 검색 완료" })).toBeVisible({ timeout: 20_000 });
       await expect(page.locator(".page").getByText("책 재고 검색 완료", { exact: false })).toHaveCount(0);
       await expect(toolbar.getByRole("button", { name: "재고 검색", exact: true })).toBeEnabled();
-      await expect(page.locator(".volume-card").first().locator(".volume-meta")).toContainText("재고 2건");
+      await expect(page.locator(".volume-card").first().locator(".volume-meta")).toContainText("재고 4건");
+      await expect(page.locator(".volume-card").first().getByText("절판", { exact: true })).toBeVisible();
       const after = db.prepare("SELECT * FROM branchbook ORDER BY id").all() as { id: number; book: number }[];
       expect(after.filter(row => row.book === 4 && row.id <= 31)).toEqual([]);
       expect(after.filter(row => row.book !== 4)).toEqual(before.filter(row => row.book !== 4));
       expect(db.prepare("SELECT book,book_volume_id FROM branchbook WHERE id>31 AND book=4 ORDER BY id").all()).toEqual([
+        { book: 4, book_volume_id: 6 }, { book: 4, book_volume_id: 6 },
         { book: 4, book_volume_id: 6 }, { book: 4, book_volume_id: 6 }
       ]);
       expect(db.prepare("SELECT mode,scope_book_id,total,processed FROM stock_refresh_job WHERE id=1").get())
         .toEqual({ mode: "APPEND_BOOK", scope_book_id: 4, total: 1, processed: 1 });
     }
+    await page.goto("/inventory?q=9780000000111");
+    await expect(page.locator(".stock-card .status-out-of-print:visible")).toHaveCount(3);
+    const seller = page.locator(".stock-card").filter({ hasText: "판매자 · 알라딘 이름을 쓴 판매자" });
+    await expect(seller).toContainText("매물 2건");
+    await expect(seller.getByRole("button", { name: "장바구니 담기" })).toHaveCount(0);
+    const stores = page.getByRole("region", { name: "지점별 재고 금액 비교" });
+    await expect(stores.getByRole("link", { name: /알라딘 직배송|갱신 서울점/ })).toHaveCount(2);
+    await expect(stores.getByRole("link", { name: /판매자/ })).toHaveCount(0);
+    await page.getByText("판매자 중고 1명", {exact: false}).click();
+    await expect(page.getByRole("region", { name: "판매자별 재고 금액 비교" }).getByRole("link")).toContainText("2,300원");
+    await seller.getByRole("button", { name: "구매", exact: true }).click();
+    const links = page.getByRole("dialog").getByRole("link", { name: "구매", exact: true });
+    await expect(links).toHaveCount(2);
+    await expect(links.first()).toHaveAttribute("href", /ItemId=88881$/);
+    await expect(links.last()).toHaveAttribute("href", /ItemId=88882$/);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#out-of-print summary")).toContainText("절판 도서 1권");
+    await page.locator("#out-of-print summary").click();
+    await expect(page.locator("#out-of-print .status-out-of-print")).toBeVisible();
+    await page.goto("/aladin/used?isbn=9780000000111&type=seller");
+    await expect(page.locator(".branch-card")).toHaveCount(1);
+    await expect(page.locator(".branch-card")).toContainText("판매자 · 알라딘 이름을 쓴 판매자");
+    await expect(page.getByRole("link", { name: "구매 링크", exact: true })).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await page.goto("/books/5");
+    await page.getByRole("button", { name: "재고 검색", exact: true }).click();
+    await expect(page.locator(".toast").filter({ hasText: "책 재고 검색 완료" })).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".volume-card .status-out-of-print")).toBeVisible();
+    await expect(page.locator(".volume-card .volume-meta")).toContainText("재고 0건");
+    await page.goto("/inventory?q=9780000000113");
+    await expect(page.locator("#out-of-print .volume-title-link")).toHaveText("다른 책 권");
+    await expect(page.locator("#out-of-print .status-out-of-print")).toBeVisible();
+    await expect(page.getByText("검색 조건에 맞는 중고 재고가 없습니다.")).toBeVisible();
+    await page.goto("/aladin/used?isbn=9780000000113");
+    await expect(page.getByText("절판", { exact: true })).toBeVisible();
+    await expect(page.getByText("현재 확인되는 중고 재고가 없습니다.")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     expect((await page.request.post("/api/books/1/stock-search")).status()).toBe(404);
     expect((await page.request.post("/api/books/4/stock-search", { headers: { origin: "https://untrusted.example" } })).status()).toBe(403);
   } finally { db.close(); }
