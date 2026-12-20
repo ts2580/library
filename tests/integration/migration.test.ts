@@ -112,7 +112,7 @@ describe("legacy SQLite adoption", () => {
       legacy.prepare("UPDATE member SET role='USER' WHERE id=1").run();
       bootstrapDatabase(legacy);
       expect(legacy.prepare("SELECT role FROM member WHERE id=1").get()).toEqual({ role: "USER" });
-      expect(legacy.prepare("SELECT COUNT(*) AS count FROM bookshelf_migrations").get()).toEqual({ count: 16 });
+      expect(legacy.prepare("SELECT COUNT(*) AS count FROM bookshelf_migrations").get()).toEqual({ count: 17 });
     } finally { legacy.close(); }
   });
   it("fails atomically when an ownerless database has no explicitly selected owner", () => {
@@ -143,7 +143,7 @@ describe("legacy SQLite adoption", () => {
       expect(prior.prepare("SELECT role FROM member WHERE id=1").get()).toEqual({ role: "USER" });
       expect(prior.prepare("SELECT mode,scope_book_id FROM stock_refresh_job").get()).toEqual({ mode: "REPLACE_ALL", scope_book_id: null });
       expect(prior.prepare("SELECT run_id FROM stock_refresh_job").get()).toEqual({ run_id: null });
-      expect(prior.prepare("SELECT version FROM bookshelf_migrations ORDER BY version").all()).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }]);
+      expect(prior.prepare("SELECT version FROM bookshelf_migrations ORDER BY version").all()).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }]);
       expect(prior.prepare("SELECT * FROM stock_refresh_completion").all()).toEqual([]);
     } finally { prior.close(); }
   });
@@ -187,9 +187,18 @@ describe("legacy SQLite adoption", () => {
     expect(getBranchInventory(1)).toContainEqual(expect.objectContaining({ branch: "SEOUL", stockCount: 2, totalAmount: 1700 }));
     expect(searchInventory(1, {branch:"UNKNOWN"}).total).toBe(1);
   });
+  it("upgrades v16 without inferring print status from legacy stock", () => {
+    volume(1); volume(2, 1, 2); stock(1, 1, 1);
+    sqlite.exec("ALTER TABLE book_volumes DROP COLUMN out_of_print; DELETE FROM bookshelf_migrations WHERE version=17");
+    bootstrapDatabase(sqlite); bootstrapDatabase(sqlite);
+    expect(getBookDetail(1, 1)?.volumes).toMatchObject([
+      { outOfPrint: null, stockCount: 1 }, { outOfPrint: null, stockCount: 0 }
+    ]);
+    expect(sqlite.pragma("foreign_key_check")).toEqual([]);
+  });
   it("drops the actual v15 uniqueness constraint without losing its existing stock", () => {
     volume(1);
-    sqlite.exec(`DELETE FROM bookshelf_migrations WHERE version=16;
+    sqlite.exec(`DELETE FROM bookshelf_migrations WHERE version>=16;
       CREATE UNIQUE INDEX ux_branchbook_book_branch ON branchbook(book, COALESCE(TRIM(branch),''));
       INSERT INTO branchbook(book,volume,branch,price) VALUES(1,1,'SEOUL','900');`);
     bootstrapDatabase(sqlite);
@@ -735,6 +744,33 @@ describe("stock job lifecycle", () => {
 describe("book-scoped stock refresh", () => {
   const offer = { branch: "SEOUL", branchName: "서울", grade: "상", title: "new", price: "9,000",
     bookLink: "https://www.aladin.co.kr/list", purchaseLink: "https://www.aladin.co.kr/offer/a" };
+  it("keeps out-of-print editions searchable with and without offers, scoped to purchase targets", async () => {
+    volume(1); volume(2, 1, 2); volume(3, 2); volume(4, 1, 4);
+    sqlite.exec("UPDATE book_volumes SET out_of_print=1, ispurchased=1 WHERE id=4; UPDATE book_volumes SET out_of_print=1 WHERE id=3");
+    vi.mocked(lookupUsedStocks)
+      .mockResolvedValueOnce({ successful: true, raw: {}, stocks: [offer], outOfPrint: true })
+      .mockResolvedValueOnce({ successful: true, raw: {}, stocks: [], outOfPrint: true });
+    jobs.requestBookStockSearch(1, 1); await jobs.processNextStockRefreshJob();
+    expect(getStockRefreshProgress(1)).toMatchObject({ success: 1, empty: 1, fail: 0 });
+    expect(searchInventory(1, {}).items).toMatchObject([{ outOfPrint: 1, price: "9,000" }]);
+    expect(getBookDetail(1, 1)?.volumes.slice(0, 2)).toMatchObject([
+      { outOfPrint: true, stockCount: 1, isPurchased: false }, { outOfPrint: true, stockCount: 0, noNeedToBuy: false }
+    ]);
+    expect(searchOwnedVolumes(1, { outOfPrintTargets: true }).items.map(v => v.id)).toEqual([2, 1]);
+    expect(searchOwnedVolumes(1, { query: "9780000000002", outOfPrintTargets: true }).items).toMatchObject([{ id: 2 }]);
+  });
+  it("preserves the last confirmed status until the listing explicitly changes", async () => {
+    volume(1);
+    vi.mocked(lookupUsedStocks)
+      .mockResolvedValueOnce({ successful: true, stocks: [], raw: {}, outOfPrint: true })
+      .mockResolvedValueOnce({ successful: false, stocks: [], errorMessage: "시간 초과" })
+      .mockResolvedValueOnce({ successful: true, stocks: [], raw: {}, outOfPrint: null })
+      .mockResolvedValueOnce({ successful: true, stocks: [], raw: {}, outOfPrint: false });
+    for (const expected of [true, true, true, false]) {
+      jobs.requestStockRefresh(1); await jobs.processNextStockRefreshJob();
+      expect(getBookDetail(1, 1)?.volumes[0]?.outOfPrint).toBe(expected);
+    }
+  });
   it("rejects foreign books before queueing or external calls", () => {
     expect(() => jobs.requestBookStockSearch(1, 2)).toThrow("책");
     expect(() => jobs.requestBookStockSearch(1, 999)).toThrow("책");
@@ -942,7 +978,9 @@ describe("canary audit inventory regressions", () => {
 
   it.each(["9781111111111", ""])("invalidates both stable and uniquely linked legacy stocks when ISBN becomes %s", async (isbn13) => {
     volume(1); volume(2, 2); stock(1, 1, 1); stock(2, 1, null); stock(3, 2, 2);
+    sqlite.exec("UPDATE book_volumes SET out_of_print=1 WHERE id=1");
     await updateVolume(1, 1, 1, { ...edit, isbn13 });
+    expect(getBookDetail(1, 1)?.volumes[0]?.outOfPrint).toBeNull();
     expect(sqlite.prepare("SELECT id FROM branchbook ORDER BY id").all()).toEqual([{ id: 3 }]);
   });
   it("does not guess which duplicate-volume legacy stock belongs to an edited ISBN", async () => {

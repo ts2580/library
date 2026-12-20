@@ -155,6 +155,7 @@ export async function updateVolume(ownerId: number, bookId: number, volumeId: nu
       // Match Excel import semantics: a different product invalidates its old offers.
       if ((previous.isbn13 || previous.isbn) !== (input.isbn13 || previous.isbn)) {
         sqlite.prepare("DELETE FROM branchbook WHERE book_volume_id = ?").run(volumeId);
+        sqlite.prepare("UPDATE book_volumes SET out_of_print=NULL WHERE id=?").run(volumeId);
       } else if (previous.seq !== input.seq) {
         sqlite.prepare("UPDATE branchbook SET volume = ? WHERE book_volume_id = ?").run(input.seq, volumeId);
       }

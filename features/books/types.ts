@@ -37,6 +37,7 @@ export interface VolumeDetail {
   pubDate: string | null;
   isPurchased: boolean;
   noNeedToBuy: boolean;
+  outOfPrint: boolean | null;
   stockCount: number;
   minStockPrice: number | null;
 }
