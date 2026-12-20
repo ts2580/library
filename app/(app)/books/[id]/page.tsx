@@ -1,3 +1,4 @@
+import { OutOfPrintBadge } from "@/components/books/out-of-print-badge";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/features/auth/authorization";
@@ -89,7 +90,8 @@ export default async function BookDetailPage({ params, searchParams }: {
                   <VolumeForm action={updateVolumeAction} saveAction={saveVolumeAction} deleteAction={deleteVolume} bookId={book.id} volume={volume} bookType={book.type} categories={categories} returnTo={returnTo}/>
                 </VolumeDetailDialog>
               </div>
-              {(volume.isPurchased || volume.noNeedToBuy) && <div className="button-row">
+              {(volume.isPurchased || volume.noNeedToBuy || volume.outOfPrint) && <div className="button-row">
+                {volume.outOfPrint && <OutOfPrintBadge/>}
                 {volume.isPurchased && <span className="status-badge status-completed">구매 완료</span>}
                 {volume.noNeedToBuy && <span className="status-badge">구매 불필요</span>}
               </div>}

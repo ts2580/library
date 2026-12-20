@@ -6,7 +6,7 @@ import { rebuildSummaryStatements, resetQueuedInventory } from "@/db/inventory";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 
-const BOOTSTRAP_VERSION = 16;
+const BOOTSTRAP_VERSION = 17;
 
 type Database = BetterSqlite3.Database;
 
@@ -474,6 +474,11 @@ export function bootstrapDatabase(sqlite: Database): void {
       linkUnambiguousStockVolumes(sqlite);
       rebuildSummaryStatements(sqlite);
       sqlite.prepare("INSERT INTO bookshelf_migrations(version, applied_at, backup_path) VALUES (16, ?, ?)")
+        .run(new Date().toISOString(), backup);
+    }
+    if (!isApplied(17)) {
+      ensureColumn(sqlite, "book_volumes", "out_of_print INTEGER");
+      sqlite.prepare("INSERT INTO bookshelf_migrations(version, applied_at, backup_path) VALUES (17, ?, ?)")
         .run(new Date().toISOString(), backup);
     }
   });
