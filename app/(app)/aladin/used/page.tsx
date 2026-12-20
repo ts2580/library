@@ -1,3 +1,4 @@
+import { OutOfPrintBadge } from "@/components/books/out-of-print-badge";
 import { SearchForm } from "@/components/ui/search-form";
 import Link from "next/link";
 import { requireUser } from "@/features/auth/authorization";
@@ -26,17 +27,20 @@ export default async function UsedSearchPage({ searchParams }: { searchParams: P
     if (group) group.push(offer);
     else branches.set(offer.branch, [offer]);
   }
+  const sellerCount = Array.from(branches.keys()).filter(branch => branch.startsWith("ALADIN_SELLER_")).length;
+  const sourceCounts = [branches.size > sellerCount || !sellerCount ? `${branches.size - sellerCount}개 지점` : null,
+    sellerCount ? `판매자 ${sellerCount}명` : null].filter(Boolean).join(" · ");
   return <div className="page">
-    <header className="page-header"><div><p className="eyebrow">Used stock lookup</p><h1 className="page-title">ISBN 재고 조회</h1><p className="page-subtitle">알라딘 직배송과 이 광활한 우주점의 판매 상품을 확인합니다.</p></div><Link className="button button-outline" href="/aladin/search">알라딘 검색</Link></header>
+    <header className="page-header"><div><p className="eyebrow">Used stock lookup</p><h1 className="page-title">ISBN 재고 조회</h1><p className="page-subtitle">알라딘 직배송과 이 광활한 우주점을 조회합니다. 절판 도서는 판매자 중고도 포함합니다.</p></div><Link className="button button-outline" href="/aladin/search">알라딘 검색</Link></header>
     <section className="panel panel-soft"><SearchForm className="search-form" action="/aladin/used">
       <div className="field"><label htmlFor="isbn">ISBN10 또는 ISBN13</label><input className="input" id="isbn" name="isbn" pattern="([0-9]{13}|[0-9]{9}[0-9Xx])" defaultValue={isbn} required/></div>
       <div className="field"><label htmlFor="used-source">재고 종류</label><select className="select" id="used-source" name="type" defaultValue={query.type ?? "all"}>
-        <option value="all">전체 중고 재고</option><option value="dropshipping">알라딘 직배송</option><option value="offstore">이 광활한 우주점(매장)</option>
+        <option value="all">전체 중고 재고</option><option value="dropshipping">알라딘 직배송</option><option value="offstore">이 광활한 우주점(매장)</option><option value="seller">판매자 중고(절판 도서)</option>
       </select></div><button className="button" type="submit">조회</button>
     </SearchForm></section>
     {result && (!result.successful ? <div className="flash flash-error" role="alert">{result.errorMessage}<ErrorReporter message={result.errorMessage} code="ALADIN_LOOKUP_FAILED" source="aladin-used"/></div> : <>
       {result.partial && <p className="flash flash-error" role="status">{result.warning}</p>}
-      <section className="stack-md"><div className="section-heading"><h2>{result.partial ? "부분 확인 결과" : "조회 결과"}</h2><span className="chip">{branches.size}개 지점 · 판매 상품 {result.stocks.length}건 · 최저 {minimum == null ? "가격 미상" : formatWon(minimum)}</span></div>
+      <section className="stack-md"><div className="section-heading"><div className="button-row"><h2>{result.partial ? "부분 확인 결과" : "조회 결과"}</h2>{result.outOfPrint && <OutOfPrintBadge/>}</div><span className="chip">{sourceCounts} · 판매 상품 {result.stocks.length}건 · 최저 {minimum == null ? "가격 미상" : formatWon(minimum)}</span></div>
         {result.stocks.length ? <div className="inventory-grid">{Array.from(branches, ([branch, offers]) => <article className="branch-card stack-md" key={branch}>
           <div className="section-heading"><h3>{offers[0]!.branchName}</h3><span className="chip">{offers.length}건</span></div>
           {offers.map((stock, index) => <div className="stack-sm" key={stock.purchaseLink ?? index}>
@@ -44,9 +48,10 @@ export default async function UsedSearchPage({ searchParams }: { searchParams: P
             <p className="muted small">{stock.title}</p>
             <div className="button-row"><ExternalLink className="button button-secondary button-small" href={stock.purchaseLink}>{stock.verified === false ? "지점 목록" : "구매 링크"}</ExternalLink><ExternalLink className="button button-outline button-small" href={stock.bookLink}>상품 링크</ExternalLink></div>
           </div>)}
-        </article>)}</div> : <div className="empty">현재 확인되는 중고 재고가 없습니다.</div>}
+        </article>)}</div> : <div className="empty">{query.type === "seller" && !result.outOfPrint
+          ? "알라딘에서 절판으로 확인된 도서만 판매자 중고를 조회합니다." : "현재 확인되는 중고 재고가 없습니다."}</div>}
       </section>
-      <p className="muted small">직배송·우주점 모두 전체 중고 목록에 표시된 상품별 가격입니다. 개인·전문 판매자는 제외합니다.</p>
+      <p className="muted small">표시 가격은 배송비를 제외한 상품 가격입니다. 판매자별 배송비는 구매 링크에서 확인하세요.</p>
     </>)}
   </div>;
 }

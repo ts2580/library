@@ -18,4 +18,4 @@ export const aladinSearchSchema = aladinSearchOptionsSchema.extend({
 });
 
 export const isbn13Schema = z.string().trim().toUpperCase().regex(/^(?:\d{13}|\d{9}[\dX])$/, "ISBN10 또는 ISBN13을 확인해 주세요.");
-export const usedSourceSchema = z.enum(["all", "dropshipping", "offstore"]).default("all");
+export const usedSourceSchema = z.enum(["all", "dropshipping", "offstore", "seller"]).default("all");

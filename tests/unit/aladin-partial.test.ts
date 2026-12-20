@@ -29,6 +29,64 @@ beforeEach(async () => {
   });
 });
 describe("HTML inventory contract", () => {
+  it.each([
+    ["절판", true], ["구판 절판", true], ["일시품절", false], ["품절", false], ["", false], ["확인 중", null]
+  ] as const)("reads the new edition's price status %s independently of used availability", async (printStatus, expected) => {
+    const original = html.getMockImplementation()!;
+    html.mockImplementation(raw => String(raw).includes("wuseditemall")
+      ? usedPage(product.itemId, { printStatus, offers: [] }).replace("</body>", "<aside>다른 책 (절판)</aside></body>")
+      : original(raw));
+    expect(await service.lookupUsedStocks(isbn)).toMatchObject({ successful: true, stocks: [], outOfPrint: expected });
+  });
+  it("rechecks print status on a cached mapping without another detail request", async () => {
+    await service.lookupUsedStocks(isbn, undefined, "inventory");
+    html.mockClear().mockResolvedValue(usedPage(product.itemId, { printStatus: "절판" }));
+    const result = await service.lookupUsedStocks(isbn, undefined, "inventory");
+    expect(result).toMatchObject({ successful: true, outOfPrint: true });
+    expect(result.stocks).toHaveLength(2);
+    expect(html).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    ["all", ["ALADIN_DROPSHIPPING", "ALADIN_STORE_123", "ALADIN_SELLER_456"]],
+    ["seller", ["ALADIN_SELLER_456"]],
+    ["offstore", ["ALADIN_STORE_123"]],
+    ["dropshipping", ["ALADIN_DROPSHIPPING"]]
+  ] as const)("keeps out-of-print seller offers separate when filtering by %s", async (source, expected) => {
+    const original = html.getMockImplementation()!;
+    const listing = usedPage(product.itemId, { printStatus: "절판", offers: [
+      { kind: "direct" }, { kind: "store" }, { kind: "private", id: "2468" }
+    ] });
+    html.mockImplementation(raw => String(raw).includes("wuseditemall") ? listing : original(raw));
+    const result = await service.lookupUsedStocks(isbn, source);
+    expect(result.stocks.map(stock => stock.branch)).toEqual(expected);
+    if (source === "seller") expect(result.stocks[0]).toMatchObject({
+      branchName: "판매자 · 알라딘 이름을 쓴 판매자", price: "2300", grade: "상", verified: true,
+      purchaseLink: "https://www.aladin.co.kr/shop/wproduct.aspx?ItemId=2468"
+    });
+  });
+  it.each(["", "품절", "일시품절", "확인 중"])("does not offer seller copies without confirmed out-of-print status (%s)", async printStatus => {
+    const original = html.getMockImplementation()!;
+    const listing = usedPage(product.itemId, { printStatus, offers: [{ kind: "private" }] });
+    html.mockImplementation(raw => String(raw).includes("wuseditemall") ? listing : original(raw));
+    expect(await service.lookupUsedStocks(isbn, "seller")).toMatchObject({ successful: true, stocks: [] });
+    expect(await service.lookupUsedStocks(isbn, undefined, "inventory")).toMatchObject({ successful: true, stocks: [] });
+  });
+  it("reads seller-only pages until the final offer and drops sellers when the same ISBN returns to print", async () => {
+    const original = html.getMockImplementation()!;
+    html.mockImplementation(raw => {
+      const url = new URL(raw);
+      if (!url.pathname.includes("wuseditemall")) return original(raw);
+      const page = Number(url.searchParams.get("page"));
+      return usedPage(product.itemId, { printStatus: "절판", page, pages: 2, totals: { direct: 0, store: 0, private: 21 },
+        offers: Array.from({ length: page === 1 ? 20 : 1 }, () => ({ kind: "private" })) });
+    });
+    const result = await service.lookupUsedStocks(isbn, undefined, "inventory");
+    expect(result.stocks).toHaveLength(21);
+    expect(new Set(result.stocks.map(stock => stock.purchaseLink)).size).toBe(21);
+    html.mockClear().mockResolvedValue(usedPage(product.itemId, { offers: [{ kind: "private" }] }));
+    expect(await service.lookupUsedStocks(isbn, undefined, "inventory")).toMatchObject({ successful: true, stocks: [], outOfPrint: false });
+    expect(html).toHaveBeenCalledTimes(1);
+  });
   it.each(["all", "offstore", "dropshipping"])("looks up an exact ISBN and isolates %s sources", async source => {
     const result = await service.lookupUsedStocks(isbn, source);
     expect(result.successful).toBe(true);

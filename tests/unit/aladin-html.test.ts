@@ -71,6 +71,17 @@ describe('captured public Aladin pages',()=>{
   expect(result.stocks.map(s => s.grade)).toContain('최상');
   expect(result.stocks.every(s=>s.price==='5,300'&&s.purchaseLink?.includes('/shop/wproduct.aspx?ItemId='))).toBe(true);
  });
+ it('keeps marketplace offers by seller code and validates their links for a confirmed out-of-print edition',()=>{
+  const source=fixture('unified');
+  const result=parseUsedPage(source,'378768331',0,1,true);
+  expect(result.stocks).toHaveLength(11);
+  expect(result.stocks.find(stock=>stock.branch==='ALADIN_SELLER_38132')).toMatchObject({
+   price:'4,500',grade:'최상',purchaseLink:'https://www.aladin.co.kr/shop/wproduct.aspx?ItemId=405726943'
+  });
+  for (const bad of ['SC=broken', 'SC=', 'SC=-1']) {
+   expect(()=>parseUsedPage(source.replace('SC=38132',bad),'378768331',0,1,true)).toThrow();
+  }
+ });
  it('parses real first and last pages even when they contain only marketplace sellers',()=>{
   expect(parseUsedPage(fixture('unified-first'),'208556',0,1)).toMatchObject({count:244,pages:12,privateCount:20,stocks:[]});
   expect(parseUsedPage(fixture('unified-last'),'208556',0,12)).toMatchObject({count:244,pages:12,privateCount:11,stocks:[]});

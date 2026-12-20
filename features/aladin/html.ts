@@ -91,13 +91,26 @@ export function parseProductPage(html: string, itemId: string): AladinBookItem {
     link, pubDate: date, categoryName };
 }
 
-export function parseUsedPage(html: string, itemId: string, tab: 0 | 2 | 3, requestedPage: number) {
+function listingPrintStatus($: ReturnType<typeof load>): boolean | null {
+  // Only the new copy's list price describes this edition. Seller text can mention other editions.
+  const listPrice = $(".info_list .Litem").filter((_i, el) => compact($(el).text()) === "새상품 정가")
+    .first().next(".Ritem").clone();
+  listPrice.find("a").remove();
+  const priceText = compact(listPrice.text());
+  return /\(\s*(?:구판\s*)?절판\s*\)/.test(priceText) ? true
+    : /^[\d,]+\s*원(?:\s*\(\s*(?:일시\s*)?품절\s*\))?$/.test(priceText) ? false : null;
+}
+
+export function parseUsedPage(html: string, itemId: string, tab: 0 | 2 | 3, requestedPage: number, firstPageStatus?: boolean | null) {
   const $ = page(html);
   const active = compact($("a.Ere_usedsell_tab_on").text());
   const total = active.match(/\(([\d,]+)\)/);
   if ($("input[name=ItemId]").val() !== itemId || Number($("input[name=TabType]").val()) !== tab
     || Number($("input[name=page]").val()) !== requestedPage || !total
     || !(tab === 0 ? /전체 중고/.test(active) : tab === 2 ? /알라딘 중고/.test(active) : /중고매장/.test(active))) changed();
+  const status = listingPrintStatus($);
+  if (firstPageStatus != null && status != null && firstPageStatus !== status) changed("조회 중 알라딘 절판 상태가 변경되었습니다.");
+  const outOfPrint = firstPageStatus === undefined ? status : firstPageStatus;
   const count = integer(total[1]!);
   const stocks: AladinBranchStock[] = [];
   const offers: string[] = [];
@@ -115,26 +128,33 @@ export function parseUsedPage(html: string, itemId: string, tab: 0 | 2 | 3, requ
     const row = $(element);
     const direct = row.find(".Ere_used_aladin").length > 0;
     const store = row.find(".Ere_store_name a").first();
-    const sellerUrl = safeLink(store.attr("href") ?? row.find(".Ere_used_aladin a").attr("href"));
-    const shop = sellerUrl ? new URL(sellerUrl).searchParams.get("SC") : null;
+    const storeBadge = row.find(".Ere_used_store").length > 0;
+    const marketplace = tab === 0 && !direct && !store.length && !storeBadge;
     const purchaseLink = safeLink(row.find(".info a[href*='wproduct.aspx?']").first().attr("href"));
     if (!purchaseLink || !/^\d+$/.test(new URL(purchaseLink).searchParams.get("ItemId") ?? "")) changed();
     offers.push(purchaseLink);
-    if (tab === 0 && !direct && !store.length && !row.find(".Ere_used_store").length) {
+    if (marketplace) {
       // Recognize marketplace badges, never infer seller type from a display name.
       if (!row.find(".seller .Ere_used_power, .seller .Ere_used_special, .seller .Ere_used_fresh, .seller .Ere_used_silver, .seller .Ere_used_gold").length) changed();
       privateCount++;
-      return;
+      if (!outOfPrint) return;
     }
-    if (tab === 0 && (direct ? store.length > 0 || row.find(".Ere_used_store").length > 0
-      : !row.find(".Ere_used_store").length || !shop || !/^\d+$/.test(shop))) changed();
+    const shopLink = marketplace ? row.find(".seller a[href]").first() : store;
+    const sellerUrl = safeLink(shopLink.attr("href"));
+    const seller = sellerUrl ? new URL(sellerUrl) : null;
+    const shop = seller?.searchParams.get("SC");
+    if (marketplace && seller?.pathname.toLowerCase() !== "/shop/usedshop/wshopitem.aspx") changed();
+    if (tab === 0 && (direct ? store.length > 0 || storeBadge : !marketplace && !storeBadge)) changed();
+    if (!direct && (!shop || !/^\d+$/.test(shop))) changed();
     const price = row.find(".price .Ere_fs20").first().text().trim();
     const grade = compact(row.find(".Ere_sub_top").first().text());
-    if ((tab === 2 && !direct) || (tab === 3 && (direct || !shop || !/^\d+$/.test(shop)))
-      || !purchaseLink || !new URL(purchaseLink).searchParams.get("ItemId") || !/^[\d,]+$/.test(price) || !grade) changed();
-    const branchName = direct ? "알라딘 직배송" : compact(store.text()).replace(/^중고매장\s*/, "");
+    if ((tab === 2 && !direct) || (tab === 3 && direct) || !/^[\d,]+$/.test(price) || !grade) changed();
+    const name = compact(shopLink.text());
+    if (!direct && !name) changed();
+    const branch = direct ? "ALADIN_DROPSHIPPING" : marketplace ? `ALADIN_SELLER_${shop}` : `ALADIN_STORE_${shop}`;
+    const branchName = direct ? "알라딘 직배송" : marketplace ? `판매자 · ${name}` : name.replace(/^중고매장\s*/, "");
     if (!branchName) changed();
-    stocks.push({ branch: direct ? "ALADIN_DROPSHIPPING" : `ALADIN_STORE_${shop}`, branchName,
+    stocks.push({ branch, branchName,
       price, grade, title: compact(row.find(".info a").first().text()), purchaseLink, bookLink: `https://www.aladin.co.kr/shop/UsedShop/wuseditemall.aspx?ItemId=${itemId}&TabType=${tab}&Fix=1`, verified: true });
   });
   if (!count && !/등록된 중고상품이 없습니다/.test($("body").text())) changed();
@@ -143,7 +163,7 @@ export function parseUsedPage(html: string, itemId: string, tab: 0 | 2 | 3, requ
   const pageCount = pages ? Number(pages[1]) : 1;
   if (tab === 0 && (!pages || (count > 0 && (pageCount < requestedPage || offers.length > 20
     || (requestedPage < pageCount && offers.length !== 20))) || (!count && offers.length))) changed();
-  return { stocks, count, pages: pageCount, offers, privateCount, totals };
+  return { stocks, count, pages: pageCount, offers, privateCount, totals, outOfPrint };
 }
 
 export function parseStoreSearch(html: string, itemId: string, requestedPage: number) {

@@ -125,7 +125,7 @@ export function getBookDetail(ownerId: number, bookId: number, input: { query?: 
       ORDER BY ${order} LIMIT ? OFFSET ?
     )
     SELECT bv.id, bv.volume AS seq, bv.name, bv.author, bv.isbn13, bv.cover, bv.price,
-           bv.description, bv.link, bv.pubdate AS pubDate,
+           bv.description, bv.link, bv.pubdate AS pubDate, bv.out_of_print AS outOfPrint,
            CAST(COALESCE(bv.ispurchased, 0) AS INTEGER) AS isPurchased,
            CAST(COALESCE(bv.noneedtobuy, 0) AS INTEGER) AS noNeedToBuy,
            COUNT(bb.id) AS stockCount,
@@ -154,7 +154,7 @@ export function getBookDetail(ownerId: number, bookId: number, input: { query?: 
       )
     GROUP BY bv.id
     ORDER BY ${order}
-  `).all(bookId, ...filter.args, VOLUME_PAGE_SIZE, (page - 1) * VOLUME_PAGE_SIZE) as Array<Omit<VolumeDetail, "isPurchased" | "noNeedToBuy"> & { isPurchased: number; noNeedToBuy: number }>;
+  `).all(bookId, ...filter.args, VOLUME_PAGE_SIZE, (page - 1) * VOLUME_PAGE_SIZE) as Array<Omit<VolumeDetail, "isPurchased" | "noNeedToBuy" | "outOfPrint"> & { isPurchased: number; noNeedToBuy: number; outOfPrint: number | null }>;
 
   return {
     ...details,
@@ -162,6 +162,7 @@ export function getBookDetail(ownerId: number, bookId: number, input: { query?: 
     volumeCount: Number(book.volumeCount),
     volumes: volumes.map((volume) => ({
       ...volume,
+      outOfPrint: volume.outOfPrint == null ? null : Boolean(volume.outOfPrint),
       stockCount: Number(volume.stockCount),
       minStockPrice: volume.minStockPrice == null ? null : Number(volume.minStockPrice),
       isPurchased: Boolean(volume.isPurchased),
@@ -182,7 +183,7 @@ export function getOwnedBookOptions(ownerId: number, query = "", selectedBookId?
   `).all(ownerId, like, like, like, selectedBookId ?? null) as BookOption[];
 }
 
-export function searchOwnedVolumes(ownerId: number, input: { query?: string; page?: number; sort?: string; field?: "title" | "author" | "isbn"; type?: string }) {
+export function searchOwnedVolumes(ownerId: number, input: { query?: string; page?: number; sort?: string; field?: "title" | "author" | "isbn"; type?: string; outOfPrintTargets?: boolean }) {
   const query = input.query?.normalize("NFC").trim().slice(0, 200) ?? "";
   const like = `%${escapeLike(query)}%`;
   const columns = input.field === "title" ? ["bv.name", "b.name"]
@@ -191,7 +192,8 @@ export function searchOwnedVolumes(ownerId: number, input: { query?: string; pag
   const matches = columns.map(column => `normalize_nfc(${column}) LIKE ? ESCAPE '!'`).join(" OR ");
   const type = normalized(input.type);
   const where = `FROM book_volumes bv JOIN books b ON b.id = bv.book
-    WHERE b.owner_id = ?${query ? ` AND (${matches})` : ""}${type ? " AND b.type = ?" : ""}`;
+    WHERE b.owner_id = ?${query ? ` AND (${matches})` : ""}${type ? " AND b.type = ?" : ""}
+    ${input.outOfPrintTargets ? "AND bv.out_of_print=1 AND COALESCE(bv.ispurchased,0)=0 AND COALESCE(bv.noneedtobuy,0)=0" : ""}`;
   const args: SqlParam[] = [ownerId, ...(query ? columns.map(() => like) : []), ...(type ? [type] : [])];
   const total = (sqlite.prepare(`SELECT COUNT(*) AS n ${where}`).get(...args) as { n: number }).n;
   const totalPages = Math.max(1, Math.ceil(total / 20));
@@ -201,10 +203,10 @@ export function searchOwnedVolumes(ownerId: number, input: { query?: string; pag
     : input.sort === "volume" ? "b.name COLLATE NOCASE, bv.volume IS NULL, bv.volume, bv.id"
     : input.sort === "recent" ? "bv.createddate DESC, bv.id DESC" : "bv.id DESC";
   const items = sqlite.prepare(`SELECT bv.id, bv.book AS bookId, b.name AS bookName, bv.name, COALESCE(NULLIF(bv.author,''),b.author) AS author, bv.volume AS seq,
-    COALESCE(NULLIF(bv.isbn13,''),bv.isbn) AS isbn13, bv.cover, bv.price, bv.ispurchased AS isPurchased, bv.noneedtobuy AS noNeedToBuy
+    COALESCE(NULLIF(bv.isbn13,''),bv.isbn) AS isbn13, bv.cover, bv.price, bv.ispurchased AS isPurchased, bv.noneedtobuy AS noNeedToBuy, bv.out_of_print AS outOfPrint
     ${where} ORDER BY ${order} LIMIT 20 OFFSET ?`).all(...args, (page - 1) * 20) as Array<{
       id: number; bookId: number; bookName: string | null; name: string | null; author: string | null; seq: number | null;
-      isbn13: string | null; cover: string | null; price: string | null; isPurchased: number; noNeedToBuy: number;
+      isbn13: string | null; cover: string | null; price: string | null; isPurchased: number; noNeedToBuy: number; outOfPrint: number | null;
     }>;
   return { items, total, totalPages, page, query };
 }
