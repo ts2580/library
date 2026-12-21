@@ -13,10 +13,14 @@ globalThis.fetch=async function(input,init){
  if(url.pathname==='/cs_center/wcs_faq_list.aspx')return html(accountCartPage('', Boolean(cookie) && cookie!=='demo=expired'));
  if(url.pathname==='/shop/wproduct.aspx' && url.searchParams.get('ItemId')==='9387111')return html(usedCartProduct('9387111','U000009381'));
  if(url.pathname==='/shop/wproduct.aspx' && url.searchParams.get('ItemId')==='9387112')return html(usedCartProduct('9387112','U000009382',4200,'최상'));
+ if(url.pathname==='/shop/wproduct.aspx' && ['88881','88882'].includes(url.searchParams.get('ItemId'))){
+  const id=url.searchParams.get('ItemId');
+  return html(usedCartProduct(id,'U0000'+id,2300,'상','456'));
+ }
  if(url.pathname==='/shop/wbasket.aspx')return html(accountCartPage([...(carts.get(cookie)??[])],cookie.startsWith('demo=cart-')));
  if(url.pathname==='/shop/BasketAjax.aspx'){
   if(url.searchParams.get('method')==='standbyrequire')return Response.json({Success:'true',StandbyEnabled:'false'});
-  if(cookie.startsWith('demo=cart-') && ['U000009381','U000009382'].includes(url.searchParams.get('isbn')) && url.searchParams.get('qty')==='1'
+  if(cookie.startsWith('demo=cart-') && ['U000009381','U000009382','U000088881','U000088882'].includes(url.searchParams.get('isbn')) && url.searchParams.get('qty')==='1'
     && url.searchParams.get('method')==='basketaddwithexistcheck'){
    const items=carts.get(cookie)??new Set();
    const code=url.searchParams.get('isbn'), exists=items.has(code);
@@ -67,8 +71,9 @@ globalThis.fetch=async function(input,init){
   await new Promise(r=>setTimeout(r,150));
   const id=url.searchParams.get('ItemId');
   const page=usedPage(id, id==='9780000000111'
-    ? {printStatus:'절판',offers:[{kind:'direct'},{kind:'store'},{kind:'private',id:'88881'},{kind:'private',id:'88882'}]}
-    : id==='9780000000113' ? {printStatus:'절판',offers:[]} : {});
+    ? {printStatus:'품절',offers:[{kind:'direct'},{kind:'store'},{kind:'private',id:'88881'},{kind:'private',id:'88882'}]}
+    : id==='9780000000113' ? {printStatus:'절판',offers:[]}
+    : id==='9780000000114' ? {printStatus:'일시품절',offers:[{kind:'store'},{kind:'private'}]} : {});
   return html(new Headers(init?.headers).get('cookie')==='demo=replacement' ? page.replaceAll('갱신 서울점','쿠키 확인점') : page);
  }
  throw new Error('Unexpected Aladin request in isolated HTML fixture');

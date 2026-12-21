@@ -9,7 +9,7 @@ import { lookupUsedStocks } from "@/features/aladin/service";
 import { isbn13Schema } from "@/features/aladin/validation";
 import { stockIdentity, uniqueStocks } from "@/features/inventory/stock-identity";
 import { getFailedStockVolumeIds, recordStockRefreshResult, recordStockRefreshRun } from "@/features/inventory/refresh-log";
-import type { AladinBranchStock } from "@/features/aladin/types";
+import type { StockLookupResult } from "@/features/aladin/types";
 
 export const STOCK_REFRESH_CONCURRENCY = 10;
 
@@ -207,7 +207,10 @@ function assertRunningJob(lockToken: string): void {
   }
 }
 
-function saveStocks(lockToken: string, ownerId: number, target: RefreshTarget, stocks: AladinBranchStock[], bookScoped: boolean, outOfPrint: boolean | null): boolean {
+type ValidStockLookup = Extract<StockLookupResult, { successful: true }>;
+
+function saveStocks(lockToken: string, ownerId: number, target: RefreshTarget, bookScoped: boolean, lookup: ValidStockLookup): boolean {
+  const { stocks, outOfPrint, soldOut } = lookup;
   const transaction = sqlite.transaction(() => {
     assertRunningJob(lockToken);
     const current = sqlite.prepare(`SELECT bv.id, bv.book AS bookId, bv.link, b.name AS bookName, bv.volume AS seq, COALESCE(NULLIF(bv.isbn13,''),bv.isbn) AS isbn13, bv.name
@@ -216,8 +219,9 @@ function saveStocks(lockToken: string, ownerId: number, target: RefreshTarget, s
       .get(target.id, ownerId) as RefreshTarget | undefined;
     if (!current || current.isbn13 !== target.isbn13 || (bookScoped && current.bookId !== target.bookId)) return false;
     target = current;
-    if (outOfPrint !== null) {
-      sqlite.prepare("UPDATE book_volumes SET out_of_print=? WHERE id=?").run(Number(outOfPrint), target.id);
+    if (outOfPrint != null || soldOut != null) {
+      sqlite.prepare("UPDATE book_volumes SET out_of_print=?, sold_out=? WHERE id=?")
+        .run(Number(Boolean(outOfPrint)), Number(Boolean(soldOut)), target.id);
     }
     sqlite.prepare(`DELETE FROM branchbook WHERE book_volume_id=? OR (book_volume_id IS NULL AND book=? AND volume=?
       AND 1=(SELECT COUNT(*) FROM book_volumes WHERE book=? AND volume=?))`).run(target.id, target.bookId, target.seq, target.bookId, target.seq);
@@ -304,8 +308,7 @@ export async function processNextStockRefreshJob(betweenBatches?: () => Promise<
     const refreshTarget = async (target: RefreshTarget) => {
       assertRunningJob(claimed.lockToken);
       let code = "", reason = "";
-      let stocks: AladinBranchStock[] = [];
-      let outOfPrint: boolean | null = null;
+      let result: ValidStockLookup | undefined;
       let rateLimit: AladinRateLimitError | undefined;
       if (!target.isbn13) {
         code = "ISBN_MISSING"; reason = "ISBN이 없어 재고를 조회할 수 없습니다. 권 정보에 ISBN을 입력해 주세요.";
@@ -321,8 +324,7 @@ export async function processNextStockRefreshJob(betweenBatches?: () => Promise<
           } else if (lookup.partial || lookup.stocks.some(stock => stock.verified === false)) {
             code = "STOCK_INCOMPLETE"; reason = "지점 재고의 가격·등급 또는 상세 정보를 확인하지 못했습니다. 잠시 후 다시 갱신해 주세요.";
           } else {
-            stocks = lookup.stocks;
-            outOfPrint = lookup.outOfPrint ?? null;
+            result = lookup;
           }
         } catch (error) {
           if (error instanceof AladinRateLimitError) rateLimit = error;
@@ -343,10 +345,11 @@ export async function processNextStockRefreshJob(betweenBatches?: () => Promise<
         }).immediate();
         throw new LostStockJobError();
       }
+      const stocks = result?.stocks ?? [];
       // Fence the result, remaining targets and counters in the same commit as pause/resume.
       sqlite.transaction(() => {
         assertRunningJob(claimed.lockToken);
-        if (!code && !saveStocks(claimed.lockToken, claimed.ownerId, target, stocks, bookScoped, outOfPrint)) {
+        if (result && !saveStocks(claimed.lockToken, claimed.ownerId, target, bookScoped, result)) {
           code = "TARGET_CHANGED"; reason = "조회 중 권 정보나 구매 상태가 변경되어 결과를 저장하지 않았습니다.";
         }
         if (code) recordFailure(claimed.lockToken, claimed.ownerId, target, code, reason);

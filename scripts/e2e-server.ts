@@ -40,7 +40,8 @@ sqlite.transaction(() => {
   for (let index = 1; index <= 130; index++) {
     const id = 1000 + index;
     sqlite.prepare("INSERT INTO books(id,name,owner_id) VALUES(?,?,5)").run(id, `페이지 책 ${index}`);
-    sqlite.prepare("INSERT INTO book_volumes(id,book,volume,name) VALUES(?,?,1,?)").run(id, id, `페이지 권 ${index}`);
+    sqlite.prepare("INSERT INTO book_volumes(id,book,volume,name,sold_out,isbn) VALUES(?,?,1,?,?,?)")
+      .run(id, id, `페이지 권 ${index}`, Number(index <= 45), index === 1 ? "059035342X" : null);
     sqlite.prepare("INSERT INTO branchbook(id,book,book_volume_id,volume,branch,branchname,name,price) VALUES(?,?,?,1,'PAGING','페이지점',?,'1000')").run(id, id, id, `페이지 재고 ${index}`);
   }
 })();

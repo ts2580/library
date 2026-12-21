@@ -6,7 +6,7 @@ import { rebuildSummaryStatements, resetQueuedInventory } from "@/db/inventory";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 
-const BOOTSTRAP_VERSION = 17;
+const BOOTSTRAP_VERSION = 18;
 
 type Database = BetterSqlite3.Database;
 
@@ -479,6 +479,11 @@ export function bootstrapDatabase(sqlite: Database): void {
     if (!isApplied(17)) {
       ensureColumn(sqlite, "book_volumes", "out_of_print INTEGER");
       sqlite.prepare("INSERT INTO bookshelf_migrations(version, applied_at, backup_path) VALUES (17, ?, ?)")
+        .run(new Date().toISOString(), backup);
+    }
+    if (!isApplied(18)) {
+      ensureColumn(sqlite, "book_volumes", "sold_out INTEGER");
+      sqlite.prepare("INSERT INTO bookshelf_migrations(version, applied_at, backup_path) VALUES (18, ?, ?)")
         .run(new Date().toISOString(), backup);
     }
   });

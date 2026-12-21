@@ -30,5 +30,5 @@ type CartDetails = { branch: string | null; grade: string | null; price: string 
 
 export function hasCartDetails(stock: CartDetails): stock is { branch: string; grade: string; price: string } {
   return Boolean(stock.grade?.trim() && stock.price?.trim() && stock.branch &&
-    (stock.branch === "ALADIN_DROPSHIPPING" || /^ALADIN_STORE_\d+$/.test(stock.branch)));
+    (stock.branch === "ALADIN_DROPSHIPPING" || /^ALADIN_(?:STORE|SELLER)_\d+$/.test(stock.branch)));
 }

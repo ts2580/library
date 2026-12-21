@@ -32,6 +32,38 @@ test("books, owned volumes, inventory and branches retain filters with five numb
   }
 });
 
+test("ISBN10-only stock appears in both the unavailable list and inventory", async ({ page }) => {
+  await login(page);
+  await page.goto("/inventory?q=059035342X");
+  const editions = page.locator("#out-of-print");
+  await expect(editions.locator("summary")).toContainText("절판·품절 도서 1권");
+  await editions.locator("summary").click();
+  await expect(editions.locator(".stock-card")).toContainText("059035342X");
+  const stock = page.locator(".stock-card").filter({ hasText: "페이지점" });
+  await expect(stock).toContainText("059035342X");
+  await expect(stock.locator(".status-sold-out")).toBeVisible();
+  await expect(page.getByText("검색 조건에 맞는 중고 재고가 없습니다.")).toHaveCount(0);
+});
+
+test("inventory and unavailable editions preserve each other's page and search", async ({ page }) => {
+  await login(page);
+  await page.goto("/inventory?q=페이지");
+  const inventory = page.getByRole("navigation", { name: "재고 페이지", exact: true });
+  const editions = page.getByRole("navigation", { name: "절판·품절 도서 페이지" });
+  await page.locator("#out-of-print summary").click();
+  await editions.getByRole("link", { name: "2페이지", exact: true }).click();
+  await expect(editions.locator('[aria-current="page"]')).toHaveText("2");
+  await inventory.getByRole("link", { name: "3페이지", exact: true }).click();
+  await expect(inventory.locator('[aria-current="page"]')).toHaveText("3");
+  expect(new URL(page.url()).searchParams.get("outOfPrintPage")).toBe("2");
+  await expect(editions).toBeVisible();
+  await expect(editions.locator('[aria-current="page"]')).toHaveText("2");
+  await editions.getByRole("link", { name: "1페이지", exact: true }).click();
+  await expect(editions.locator('[aria-current="page"]')).toHaveText("1");
+  await expect(inventory.locator('[aria-current="page"]')).toHaveText("3");
+  expect(new URL(page.url()).searchParams.get("q")).toBe("페이지");
+});
+
 test("Aladin search, manual preview and quick add jump to numbered pages", async ({ page }, testInfo) => {
   await login(page);
   for (const mode of ["search", "manual", "quick"] as const) {

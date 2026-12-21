@@ -117,7 +117,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .error-dialog .button-row { justify-content: flex-end; }
 .chip, .status-badge { display: inline-flex; align-items: center; min-height: 26px; padding: 0 9px; border-radius: 999px; background: #edf1f5; color: #526072; font-size: .72rem; font-weight: 750; }
 .status-running, .status-queued { color: #7a4c06; background: #fff2cf; }
-.status-out-of-print { color: #84450e; background: #ffedd6; }
+.status-out-of-print, .status-sold-out { color: #84450e; background: #ffedd6; }
 .status-completed { color: #1f654c; background: #ddf3ea; }
 .status-failed { color: #962f2f; background: #ffe5e5; }
 
