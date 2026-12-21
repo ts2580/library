@@ -37,7 +37,7 @@ async function read(url: URL, cookie: string, json = false, beforeSend?: () => v
 }
 
 export function readOfferCode(html: string, stock: Stock, offerId: string) {
-  if (!hasCartDetails(stock)) throw new AppError("매물의 지점·가격·등급을 확인할 수 없습니다. 재고를 갱신해 주세요.");
+  if (!hasCartDetails(stock)) throw new AppError("매물의 판매처·가격·등급을 확인할 수 없습니다. 재고를 갱신해 주세요.");
   const $ = load(html);
   const code = $(".hd_ISBN").first().val();
   const cartLink = $(".Ere_btn_cart a").first().attr("href");
@@ -56,15 +56,20 @@ export function readOfferCode(html: string, stock: Stock, offerId: string) {
   if (grade !== savedGrade) {
     throw new AppError(`등급이 달라졌습니다. 저장 등급은 ‘${savedGrade}’, 현재 등급은 ‘${grade}’입니다. 재고를 갱신해 주세요.`);
   }
-  if (stock.branch.startsWith("ALADIN_STORE_")) {
-    const sc = stock.branch.slice("ALADIN_STORE_".length);
-    const seller = $(".info_list a[href]").toArray().some(el => {
+  if (stock.branch !== "ALADIN_DROPSHIPPING") {
+    const marketplace = stock.branch.startsWith("ALADIN_SELLER_");
+    const sc = stock.branch.slice(stock.branch.lastIndexOf("_") + 1);
+    const links = marketplace
+      ? $(".info_list .Litem").filter((_, el) => $(el).text().trim() === "판매자").next(".Ritem").find("a[href]")
+      : $(".info_list a[href]");
+    const matched = links.toArray().some(el => {
       const href = $(el).attr("href")!;
       if (!URL.canParse(href, origin)) return false;
       const url = new URL(href, origin);
-      return url.origin === origin && url.pathname.toLowerCase() === "/shop/usedshop/wshopitem.aspx" && url.searchParams.get("SC") === sc;
+      return url.origin === origin && url.pathname.toLowerCase() === "/shop/usedshop/wshopitem.aspx"
+        && url.searchParams.getAll("SC").length === 1 && url.searchParams.get("SC") === sc;
     });
-    if (!seller) throw new AppError("선택한 지점의 매물을 확인하지 못했습니다. 재고를 갱신해 주세요.");
+    if (!matched) throw new AppError(`선택한 ${marketplace ? "판매자" : "지점"}의 매물을 확인하지 못했습니다. 재고를 갱신해 주세요.`);
   }
   return code;
 }

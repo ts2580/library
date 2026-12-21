@@ -57,7 +57,7 @@ test("book stock search replaces eligible inventory through the worker and leave
     await expect(page.locator(".stock-card .status-out-of-print:visible")).toHaveCount(3);
     const seller = page.locator(".stock-card").filter({ hasText: "판매자 · 알라딘 이름을 쓴 판매자" });
     await expect(seller).toContainText("매물 2건");
-    await expect(seller.getByRole("button", { name: "장바구니 담기" })).toHaveCount(0);
+    await expect(seller.getByRole("button", { name: "장바구니 담기" })).toBeVisible();
     const stores = page.getByRole("region", { name: "지점별 재고 금액 비교" });
     await expect(stores.getByRole("link", { name: /알라딘 직배송|갱신 서울점/ })).toHaveCount(2);
     await expect(stores.getByRole("link", { name: /판매자/ })).toHaveCount(0);

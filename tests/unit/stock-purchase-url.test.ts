@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { stockPurchaseUrl } from "@/features/inventory/purchase-url";
+import { hasCartDetails, stockPurchaseUrl } from "@/features/inventory/purchase-url";
 
 describe("stock purchase links", () => {
   const product = "https://www.aladin.co.kr/shop/wproduct.aspx?ItemId=offer";
   const listing = "https://www.aladin.co.kr/shop/UsedShop/wuseditemall.aspx?ItemId=book&OffCode=SEOUL";
+  it("only enables seller carts for numeric seller codes and complete offers", () => {
+    const offer = { branch: "ALADIN_SELLER_456", grade: "상", price: "2,300" };
+    expect(hasCartDetails(offer)).toBe(true);
+    for (const branch of ["ALADIN_SELLER_", "ALADIN_SELLER_456a", "SELLER_456", null]) {
+      expect(hasCartDetails({ ...offer, branch })).toBe(false);
+    }
+    expect(hasCartDetails({ ...offer, grade: null })).toBe(false);
+    expect(hasCartDetails({ ...offer, price: " " })).toBe(false);
+  });
   it("prefers the product offer to its branch listing", () => {
     expect(stockPurchaseUrl({ purchaseUrl: product, bookLink: listing })).toBe(product);
   });
