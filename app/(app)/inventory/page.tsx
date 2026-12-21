@@ -29,7 +29,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
       <WorkerStatus initial={getWorkerStatus(user.id)}/>
       <StockRefreshPanel initial={progress}/>
       <BranchInventoryChart stores={stores} sellers={sellers}/>
-      <InventoryResults result={result}>
+      <InventoryResults result={result} outOfPrintPage={params.outOfPrintPage && editions.total ? editions.page : undefined}>
         {editions.total > 0 && <details className="details-card" id="out-of-print" open={Boolean(params.outOfPrintPage || (result.query && !result.total))}>
           <summary>절판·품절 도서 {editions.total}권 <span className="muted small">중고 재고 없는 권 포함</span></summary>
           <div className="details-body stack-md">

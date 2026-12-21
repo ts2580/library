@@ -8,11 +8,14 @@ import { formatWon } from "@/lib/format";
 import { normalizedUsedGrade } from "@/features/aladin/grade";
 import type { searchInventory } from "@/features/inventory/queries";
 
-export function InventoryResults({ result, branch, children }: { children?: React.ReactNode; result: ReturnType<typeof searchInventory>; branch?: string }) {
+export function InventoryResults({ result, branch, outOfPrintPage, children }: {
+  result: ReturnType<typeof searchInventory>; branch?: string; outOfPrintPage?: number; children?: React.ReactNode;
+}) {
   const base = branch ? `/inventory/branches/${encodeURIComponent(branch)}` : "/inventory";
   function href(page: number) {
     const params = new URLSearchParams({ page: String(page) });
     if (result.query) params.set("q", result.query);
+    if (outOfPrintPage) params.set("outOfPrintPage", String(outOfPrintPage));
     return `${base}?${params}`;
   }
   return <section className="stack-md" aria-label="재고 검색">
