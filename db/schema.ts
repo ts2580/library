@@ -96,6 +96,7 @@ export const bookVolumes = sqliteTable(
     volume: integer("volume"),
     noNeedToBuy: integer("noneedtobuy", { mode: "boolean" }).default(false),
     outOfPrint: integer("out_of_print", { mode: "boolean" }),
+    soldOut: integer("sold_out", { mode: "boolean" }),
     isbn: text("isbn"),
     description: text("description"),
     link: text("link"),

@@ -71,8 +71,9 @@ globalThis.fetch=async function(input,init){
   await new Promise(r=>setTimeout(r,150));
   const id=url.searchParams.get('ItemId');
   const page=usedPage(id, id==='9780000000111'
-    ? {printStatus:'절판',offers:[{kind:'direct'},{kind:'store'},{kind:'private',id:'88881'},{kind:'private',id:'88882'}]}
-    : id==='9780000000113' ? {printStatus:'절판',offers:[]} : {});
+    ? {printStatus:'품절',offers:[{kind:'direct'},{kind:'store'},{kind:'private',id:'88881'},{kind:'private',id:'88882'}]}
+    : id==='9780000000113' ? {printStatus:'절판',offers:[]}
+    : id==='9780000000114' ? {printStatus:'일시품절',offers:[{kind:'store'},{kind:'private'}]} : {});
   return html(new Headers(init?.headers).get('cookie')==='demo=replacement' ? page.replaceAll('갱신 서울점','쿠키 확인점') : page);
  }
  throw new Error('Unexpected Aladin request in isolated HTML fixture');

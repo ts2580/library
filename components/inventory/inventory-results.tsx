@@ -1,4 +1,4 @@
-import { OutOfPrintBadge } from "@/components/books/out-of-print-badge";
+import { EditionStatusBadge } from "@/components/books/out-of-print-badge";
 import { SearchForm } from "@/components/ui/search-form";
 import { Pagination } from "@/components/ui/pagination";
 import { BookDetailLink } from "@/components/books/book-detail-link";
@@ -30,7 +30,7 @@ export function InventoryResults({ result, branch, children }: { children?: Reac
       <div className="stack-xs"><BookDetailLink className="volume-title-link" bookId={item.bookId}>{item.volumeName ?? item.bookName ?? "제목 없음"}</BookDetailLink>
         <p className="muted small">{item.branchName} · {item.volumeNumber != null && `${item.volumeNumber}권 · `}{item.isbn13 ?? "ISBN 미상"}</p>
         <p className="muted small">{item.lastLookupStatus === "FAILED" ? "최근 조회 실패" : "저장된 조회 결과"}{item.checkedAt ? ` · ${item.checkedAt} UTC` : " · 확인 시각 미상"}</p>
-        <div className="button-row">{item.outOfPrint === 1 && <OutOfPrintBadge/>}{grade && <span className="chip">{grade}</span>}<strong>{item.price ? formatWon(item.price) : "가격 미상"}</strong></div>
+        <div className="button-row"><EditionStatusBadge outOfPrint={item.outOfPrint} soldOut={item.soldOut}/>{grade && <span className="chip">{grade}</span>}<strong>{item.price ? formatWon(item.price) : "가격 미상"}</strong></div>
         {item.offers.length > 1 && <span className="small muted">매물 {item.offers.length}건 · 최저가 기준</span>}
       </div><div className="button-row">
         <OfferActions offers={item.offers} action="purchase"/><OfferActions offers={item.offers} action="cart"/>

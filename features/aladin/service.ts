@@ -2,7 +2,7 @@ import "server-only";
 import { hasWorkerCookie, workerCookieOwner } from "@/features/aladin/worker-cookie";
 import { sqlite } from "@/db";
 import { aladinHtml, type AladinRequestGroup } from "@/features/aladin/client";
-import { parseProductPage, parseSearchPage, parseUsedPage, changed } from "@/features/aladin/html";
+import { parseProductPage, parseSearchPage, parseUsedPage, changed, type ListingStatus } from "@/features/aladin/html";
 import { asIsbn13, isbn13CheckDigit, normalizedIsbn } from "@/features/aladin/item-key";
 import { aladinSearchSchema, isbn13Schema, usedSourceSchema } from "@/features/aladin/validation";
 import type { AladinBookItem, AladinBranchStock, AladinSearchResult, StockLookupResult } from "@/features/aladin/types";
@@ -104,14 +104,14 @@ async function exactProduct(isbn: string, group: AladinRequestGroup, freshDetail
 
 async function usedOffers(itemId: string, group: AladinRequestGroup) {
   const result: AladinBranchStock[] = [];
-  let outOfPrint: boolean | null = null;
+  let listingStatus: ListingStatus | undefined;
   const seen = new Set<string>();
   let snapshot: string | undefined;
   let privateCount = 0;
   for (let page = 1; page <= 100; page++) {
     const url = `https://www.aladin.co.kr/shop/UsedShop/wuseditemall.aspx?ItemId=${itemId}&TabType=0&Fix=1&page=${page}`;
-    const current = parseUsedPage(await aladinHtml(url, group), itemId, 0, page, page === 1 ? undefined : outOfPrint);
-    if (page === 1) outOfPrint = current.outOfPrint;
+    const current = parseUsedPage(await aladinHtml(url, group), itemId, 0, page, listingStatus);
+    if (page === 1) listingStatus = current.listingStatus;
     const signature = JSON.stringify([current.count, current.pages, current.totals]);
     if (snapshot != null && signature !== snapshot) changed("조회 중 알라딘 재고가 변경되었습니다.");
     snapshot = signature;
@@ -131,7 +131,7 @@ async function usedOffers(itemId: string, group: AladinRequestGroup) {
         || stores > current.totals.store || (current.totals.store > 0 && !stores)) {
         changed("알라딘 중고 목록의 건수를 확인하지 못했습니다.");
       }
-      return { itemId, offers: result, outOfPrint };
+      return { itemId, offers: result, listingStatus };
     }
   }
   changed("알라딘 재고 페이지 한도를 초과했습니다.");
@@ -205,7 +205,7 @@ async function interactiveOffers(isbn: string) {
 export async function lookupUsedStocks(isbnInput: string, sourceInput?: string, group: AladinRequestGroup = "interactive", productLink?: string | null, ownerId?: number): Promise<StockLookupResult> {
   const isbn = isbn13Schema.parse(isbnInput), source = usedSourceSchema.parse(sourceInput);
   const lookup = async (): Promise<StockLookupResult> => {
-    const { itemId, offers, outOfPrint } = group === "inventory" ? await inventoryOffers(isbn, productLink) : await interactiveOffers(isbn);
+    const { itemId, offers, listingStatus } = group === "inventory" ? await inventoryOffers(isbn, productLink) : await interactiveOffers(isbn);
     const stocks = offers.filter(({ branch }) => {
       switch (source) {
         case "all": return true;
@@ -214,7 +214,9 @@ export async function lookupUsedStocks(isbnInput: string, sourceInput?: string, 
         case "seller": return branch.startsWith("ALADIN_SELLER_");
       }
     });
-    return { successful: true, stocks, outOfPrint, raw: { itemId, source }, partial: false };
+    return { successful: true, stocks, raw: { itemId, source }, partial: false,
+      outOfPrint: listingStatus == null ? null : listingStatus === "OUT_OF_PRINT",
+      soldOut: listingStatus == null ? null : listingStatus === "SOLD_OUT" };
   };
   try {
     if (ownerId !== undefined && hasWorkerCookie(ownerId)) {
