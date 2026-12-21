@@ -767,6 +767,19 @@ describe("book-scoped stock refresh", () => {
     expect(searchOwnedVolumes(1, { unavailableTargets: true }).items.map(v => v.id)).toEqual([2, 1]);
     expect(searchOwnedVolumes(1, { query: "9780000000002", unavailableTargets: true }).items).toMatchObject([{ id: 2 }]);
   });
+  it.each([null, "", "9780590353427"])("finds seller stock by ISBN10 and prefers ISBN13 for display (%s)", isbn13 => {
+    volume(1); stock(1, 1, 1);
+    const query = "059035342X";
+    const branch = "ALADIN_SELLER_456";
+    sqlite.prepare("UPDATE book_volumes SET sold_out=1, isbn=?, isbn13=? WHERE id=1").run(query, isbn13);
+    sqlite.prepare("UPDATE branchbook SET branch=? WHERE id=1").run(branch);
+    const expected = { isbn13: isbn13 || query, soldOut: 1 };
+    expect(searchOwnedVolumes(1, { query, unavailableTargets: true }).items).toMatchObject([expected]);
+    expect(searchInventory(1, { query }).items).toMatchObject([expected]);
+    expect(searchInventory(1, { query, branch }).items).toMatchObject([expected]);
+    expect(getBranchStocks(1, branch)).toMatchObject([expected]);
+    expect(searchInventory(2, { query }).total).toBe(0);
+  });
   it("lists sold-out volumes without offers and clears the previous badge on status changes", async () => {
     volume(1);
     for (const [outOfPrint, soldOut] of [[false, true], [true, false], [false, true], [false, false]] as const) {
