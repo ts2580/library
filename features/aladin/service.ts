@@ -104,14 +104,21 @@ async function exactProduct(isbn: string, group: AladinRequestGroup, freshDetail
 
 async function usedOffers(itemId: string, group: AladinRequestGroup) {
   const result: AladinBranchStock[] = [];
-  let listingStatus: ListingStatus | undefined;
+  const pendingSellers: AladinBranchStock[] = [];
+  let listingStatus: ListingStatus = null;
   const seen = new Set<string>();
   let snapshot: string | undefined;
   let privateCount = 0;
   for (let page = 1; page <= 100; page++) {
     const url = `https://www.aladin.co.kr/shop/UsedShop/wuseditemall.aspx?ItemId=${itemId}&TabType=0&Fix=1&page=${page}`;
     const current = parseUsedPage(await aladinHtml(url, group), itemId, 0, page, listingStatus);
-    if (page === 1) listingStatus = current.listingStatus;
+    listingStatus = current.listingStatus;
+    if (listingStatus === null) {
+      pendingSellers.push(...current.pendingSellers);
+    } else if (pendingSellers.length) {
+      if (listingStatus === "OUT_OF_PRINT" || listingStatus === "SOLD_OUT") result.push(...pendingSellers);
+      pendingSellers.length = 0;
+    }
     const signature = JSON.stringify([current.count, current.pages, current.totals]);
     if (snapshot != null && signature !== snapshot) changed("조회 중 알라딘 재고가 변경되었습니다.");
     snapshot = signature;

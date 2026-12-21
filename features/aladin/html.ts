@@ -105,7 +105,7 @@ function listingPrintStatus($: ReturnType<typeof load>): ListingStatus {
   return /^[\d,]+\s*원$/.test(priceText) ? "ON_SALE" : null;
 }
 
-export function parseUsedPage(html: string, itemId: string, tab: 0 | 2 | 3, requestedPage: number, firstPageStatus?: ListingStatus) {
+export function parseUsedPage(html: string, itemId: string, tab: 0 | 2 | 3, requestedPage: number, knownStatus?: ListingStatus) {
   const $ = page(html);
   const active = compact($("a.Ere_usedsell_tab_on").text());
   const total = active.match(/\(([\d,]+)\)/);
@@ -113,10 +113,11 @@ export function parseUsedPage(html: string, itemId: string, tab: 0 | 2 | 3, requ
     || Number($("input[name=page]").val()) !== requestedPage || !total
     || !(tab === 0 ? /전체 중고/.test(active) : tab === 2 ? /알라딘 중고/.test(active) : /중고매장/.test(active))) changed();
   const status = listingPrintStatus($);
-  if (firstPageStatus != null && status != null && firstPageStatus !== status) changed("조회 중 알라딘 새상품 판매 상태가 변경되었습니다.");
-  const listingStatus = firstPageStatus === undefined ? status : firstPageStatus;
+  if (knownStatus != null && status != null && knownStatus !== status) changed("조회 중 알라딘 새상품 판매 상태가 변경되었습니다.");
+  const listingStatus = knownStatus ?? status;
   const count = integer(total[1]!);
   const stocks: AladinBranchStock[] = [];
+  const pendingSellers: AladinBranchStock[] = [];
   const offers: string[] = [];
   let privateCount = 0;
   const totals = { direct: 0, store: 0, private: 0 };
@@ -141,7 +142,7 @@ export function parseUsedPage(html: string, itemId: string, tab: 0 | 2 | 3, requ
       // Recognize marketplace badges, never infer seller type from a display name.
       if (!row.find(".seller .Ere_used_power, .seller .Ere_used_special, .seller .Ere_used_fresh, .seller .Ere_used_silver, .seller .Ere_used_gold").length) changed();
       privateCount++;
-      if (listingStatus !== "OUT_OF_PRINT" && listingStatus !== "SOLD_OUT") return;
+      if (listingStatus === "ON_SALE" || listingStatus === "TEMPORARILY_SOLD_OUT") return;
     }
     const shopLink = marketplace ? row.find(".seller a[href]").first() : store;
     const sellerUrl = safeLink(shopLink.attr("href"));
@@ -158,7 +159,9 @@ export function parseUsedPage(html: string, itemId: string, tab: 0 | 2 | 3, requ
     const branch = direct ? "ALADIN_DROPSHIPPING" : marketplace ? `ALADIN_SELLER_${shop}` : `ALADIN_STORE_${shop}`;
     const branchName = direct ? "알라딘 직배송" : marketplace ? `판매자 · ${name}` : name.replace(/^중고매장\s*/, "");
     if (!branchName) changed();
-    stocks.push({ branch, branchName,
+    // A later page may be the first one with a readable new-copy status.
+    const destination = marketplace && listingStatus === null ? pendingSellers : stocks;
+    destination.push({ branch, branchName,
       price, grade, title: compact(row.find(".info a").first().text()), purchaseLink, bookLink: `https://www.aladin.co.kr/shop/UsedShop/wuseditemall.aspx?ItemId=${itemId}&TabType=${tab}&Fix=1`, verified: true });
   });
   if (!count && !/등록된 중고상품이 없습니다/.test($("body").text())) changed();
@@ -167,7 +170,7 @@ export function parseUsedPage(html: string, itemId: string, tab: 0 | 2 | 3, requ
   const pageCount = pages ? Number(pages[1]) : 1;
   if (tab === 0 && (!pages || (count > 0 && (pageCount < requestedPage || offers.length > 20
     || (requestedPage < pageCount && offers.length !== 20))) || (!count && offers.length))) changed();
-  return { stocks, count, pages: pageCount, offers, privateCount, totals, listingStatus };
+  return { stocks, pendingSellers, count, pages: pageCount, offers, privateCount, totals, listingStatus };
 }
 
 export function parseStoreSearch(html: string, itemId: string, requestedPage: number) {

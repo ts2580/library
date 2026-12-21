@@ -84,6 +84,28 @@ describe("HTML inventory contract", () => {
     expect(await service.lookupUsedStocks(isbn, "seller")).toMatchObject({ successful: true, stocks: [] });
     expect(await service.lookupUsedStocks(isbn, undefined, "inventory")).toMatchObject({ successful: true, stocks: [] });
   });
+  it.each([
+    ["확인 중", "절판", 21, true, false],
+    ["확인 중", "품절", 21, false, true],
+    ["품절", "확인 중", 21, false, true],
+    ["확인 중", "일시품절", 0, false, false],
+    ["확인 중", "확인 중", 0, null, null]
+  ] as const)("applies one seller policy across pages (%s then %s)", async (first, last, count, outOfPrint, soldOut) => {
+    const original = html.getMockImplementation()!;
+    html.mockImplementation(raw => {
+      const url = new URL(raw);
+      if (!url.pathname.includes("wuseditemall")) return original(raw);
+      const page = Number(url.searchParams.get("page"));
+      return usedPage(product.itemId, { printStatus: page === 1 ? first : last, page, pages: 2,
+        totals: { direct: 0, store: 0, private: 21 },
+        offers: Array.from({ length: page === 1 ? 20 : 1 }, () => ({ kind: "private" })) });
+    });
+    const result = await service.lookupUsedStocks(isbn, undefined, "inventory");
+    expect(result.stocks).toHaveLength(count);
+    expect(result).toMatchObject({ successful: true, outOfPrint, soldOut });
+    expect(new Set(result.stocks.map(s => s.purchaseLink)).size).toBe(count);
+    expect(html.mock.calls.filter(([url]) => url.includes("wuseditemall"))).toHaveLength(2);
+  });
   it.each(["절판", "품절"])("reads all seller-only pages for %s and drops sellers when the ISBN returns to print", async printStatus => {
     const original = html.getMockImplementation()!;
     html.mockImplementation(raw => {
