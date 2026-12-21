@@ -5,5 +5,5 @@ export function usedPage(itemId: string, options?: { printStatus?: string; count
 export function branchPage(): string;
 export function esc(value: unknown): string;
 
-export function usedCartProduct(id: string, code: string, price?: number, grade?: string): string;
+export function usedCartProduct(id: string, code: string, price?: number, grade?: string, sellerId?: string): string;
 export function accountCartPage(code: string | string[], signedIn?: boolean): string;

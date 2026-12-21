@@ -1,3 +1,52 @@
+.header {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--surface-soft);
+}
+
+.tabs button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: .875rem;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tabs button[aria-selected="true"] {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--accent-strong);
+  box-shadow: 0 2px 6px rgb(29 42 59 / 6%);
+}
+
+.tabs span {
+  min-width: 1.5em;
+  padding: 2px 5px;
+  border-radius: 12px;
+  font-size: .75rem;
+  background: var(--line);
+}
+
+.tabs [aria-selected="true"] span {
+  background: var(--accent-soft);
+}
+
 .list {
   display: grid;
   gap: 8px;
@@ -30,6 +79,7 @@
 
 .name, .amount {
   min-width: 0;
+  word-break: keep-all;
   overflow-wrap: anywhere;
   font-size: .9rem;
   font-weight: 700;
@@ -71,8 +121,18 @@
 }
 
 @media (max-width: 560px) {
+  .tabs {
+    width: 100%;
+  }
+
+  .tabs button {
+    padding-inline: 3px;
+    gap: 4px;
+    font-size: .8125rem;
+  }
+
   .row, .axis {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) fit-content(48%);
     gap: 10px 12px;
     padding-inline: 0;
   }
@@ -93,6 +153,7 @@
 
 .count {
   display: block;
+  text-wrap: balance;
   color: var(--muted);
   font-weight: 400;
 }

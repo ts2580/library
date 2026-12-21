@@ -16,12 +16,13 @@ export function branchPage() {
  return `<html><body><span class="ss_p4">1부</span><div class="ss_book_box"><span class="ss_p2"><b>1,700원</b></span><span class="ss_p4">1부</span><span class="us_f_bob">상</span></div></body></html>`;
 }
 
-export function usedCartProduct(id, code, price = 3700, grade = "중") {
+export function usedCartProduct(id, code, price = 3700, grade = "중", sellerId) {
  return `<meta property="og:url" content="https://www.aladin.co.kr/shop/wproduct.aspx?ItemId=${id}">
  <meta property="og:price" content="${price}"><input class="hd_ISBN" value="${code}">
  <div class="Ere_btn_cart"><a href="/shop/wbasket.aspx?AddBook=${code}">장바구니 담기</a></div>
  <div class="info_list"><div class="Litem">상품 상태</div><div class="Ritem">${esc(grade)}</div>
- <a href="/shop/usedshop/wshopitem.aspx?SC=123">서울점</a></div>`;
+ ${sellerId ? `<div class="Litem">판매자</div><div class="Ritem"><a href="/shop/usedshop/wshopitem.aspx?SC=${sellerId}">테스트 판매자</a></div>`
+   : '<a href="/shop/usedshop/wshopitem.aspx?SC=123">서울점</a>'}</div>`;
 }
 export function accountCartPage(code, signedIn = true) {
  const codes = Array.isArray(code) ? code : code ? [code] : [];
