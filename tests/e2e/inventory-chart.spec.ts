@@ -98,6 +98,9 @@ test("branch amount chart handles empty, unpriced and zero-price inventory", asy
     const chart = page.getByRole("region", { name: "지점별 재고 금액 비교", exact: true });
     await expect(chart.getByText("비교할 지점 재고가 없습니다.", { exact: true })).toBeVisible();
     await expect(chart.getByRole("link")).toHaveCount(0);
+    await chart.getByRole("tab", { name: "판매자 중고" }).click();
+    await expect(page.getByRole("tabpanel", { name: "판매자 중고" })).toContainText("비교할 판매자 재고가 없습니다.");
+    await page.getByRole("tab", { name: "알라딘 지점" }).click();
     fixture.add("ZERO", "영원점", "0");
     fixture.add("UNKNOWN_PRICE", "가격 미확인점", "가격 문의");
     await page.reload();

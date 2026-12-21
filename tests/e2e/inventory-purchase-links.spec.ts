@@ -176,3 +176,54 @@ test("selects an exact offer from a volume and keeps its sibling in the same bra
     db.close();
   }
 });
+
+test("adds only the chosen seller offer and detects it again on the seller page", async ({ page }, testInfo) => {
+  const db = new Database(path.join(process.env.BOOKSHELF_E2E_DATA!, "bookshelf.sqlite"));
+  db.pragma("foreign_keys=ON");
+  const user = "cart-seller-" + randomUUID();
+  const owner = db.prepare("INSERT INTO member(username,password_hash,role) SELECT ?,password_hash,'ADMIN' FROM member WHERE id=1").run(user).lastInsertRowid;
+  const book = db.prepare("INSERT INTO books(name,owner_id) VALUES('판매자 중고 담기',?)").run(owner).lastInsertRowid;
+  const volume = db.prepare("INSERT INTO book_volumes(book,volume,name,sold_out) VALUES(?,1,'품절 도서',1)").run(book).lastInsertRowid;
+  const insert = db.prepare(`INSERT INTO branchbook(book,book_volume_id,branch,branchname,grade,price,purchaseurl)
+    VALUES(?,?,'ALADIN_SELLER_456','판매자 · 테스트 판매자','상','2,300',?)`);
+  const first = insert.run(book, volume, "/shop/wproduct.aspx?ItemId=88881").lastInsertRowid;
+  const chosen = insert.run(book, volume, "/shop/wproduct.aspx?ItemId=88882").lastInsertRowid;
+  try {
+    await page.goto("/login");
+    await page.getByLabel("아이디", { exact: true }).fill(user);
+    await page.getByLabel("비밀번호", { exact: true }).fill("fixture-only-password");
+    await page.getByRole("button", { name: "로그인", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+    await page.goto("/profile");
+    await page.getByLabel("알라딘 쿠키", { exact: true }).fill("demo=" + user);
+    await page.getByRole("button", { name: "쿠키 저장" }).click();
+    await expect(page.getByRole("button", { name: "쿠키 삭제" })).toBeVisible();
+    const requests: unknown[] = [];
+    page.on("request", req => { if (req.url().endsWith("/api/inventory/cart")) requests.push(req.postDataJSON()); });
+    await page.goto("/inventory");
+    const card = page.locator(".stock-card").filter({ hasText: "판매자 · 테스트 판매자" });
+    await card.getByRole("button", { name: "장바구니 담기" }).click();
+    const dialog = page.getByRole("dialog", { name: "매물 선택" });
+    await expect(dialog.getByRole("button", { name: "장바구니 담기", exact: true })).toHaveCount(2);
+    expect(requests).toEqual([]);
+    const row = dialog.locator(".button-row").filter({ hasText: "매물 88882" });
+    await row.getByRole("button", { name: "장바구니 담기" }).click();
+    await expect(row.getByRole("status")).toHaveText("알라딘 장바구니에 한 권 담았습니다.");
+    expect(requests).toEqual([{ id: chosen, offerId: "88882", price: "2,300", grade: "상" }]);
+    await page.keyboard.press("Escape");
+    db.prepare("DELETE FROM branchbook WHERE id=?").run(first);
+    await page.getByRole("tab", { name: "판매자 중고" }).click();
+    await page.getByRole("tabpanel").getByRole("link", { name: /테스트 판매자/ }).click();
+    await expect(page).toHaveURL(/\/inventory\/branches\/ALADIN_SELLER_456$/);
+    await card.getByRole("button", { name: "장바구니 담기" }).click();
+    await expect(card.getByRole("status")).toHaveText("이미 장바구니에 있습니다.");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await card.screenshot({ path: testInfo.outputPath("seller-cart.png") });
+  } finally {
+    await page.close();
+    db.prepare("DELETE FROM books WHERE owner_id=?").run(owner);
+    db.prepare("DELETE FROM member WHERE id=?").run(owner);
+    db.close();
+  }
+});

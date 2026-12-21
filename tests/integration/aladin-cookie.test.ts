@@ -141,6 +141,39 @@ it("checks the exact offer and signed-in basket and never repeats an uncertain c
   expect(writes).toBe(2);
 });
 
+it("validates the marketplace seller field before sending a cart request", async () => {
+  const { addStockToBasket } = await import("@/features/inventory/cart");
+  const { saveWorkerCookie } = await import("@/features/aladin/worker-cookie");
+  const { usedCartProduct } = await import("../fixtures/aladin-pages.mjs");
+  sqlite.exec(`INSERT INTO member(id,username,password_hash) VALUES(881,'seller-cart','unused');
+    INSERT INTO books(id,owner_id) VALUES(881,881);
+    INSERT INTO branchbook(id,book,branch,grade,price,purchaseurl) VALUES
+      (881,881,'ALADIN_SELLER_456','상','2,300','/shop/wproduct.aspx?ItemId=88882')`);
+  const add = () => addStockToBasket(881, { id: 881, offerId: "88882", price: "2,300", grade: "상" });
+  const product = usedCartProduct("88882", "U000088882", 2300, "상", "456");
+  let html = product;
+  const commands: string[] = [];
+  vi.stubGlobal("fetch", async (url: URL) => {
+    if (url.pathname === "/shop/wproduct.aspx") return new Response(html);
+    if (url.pathname === "/shop/BasketAjax.aspx") commands.push(url.search);
+    return new Response(accountCartPage(""));
+  });
+  await saveWorkerCookie(881, "session=seller-test");
+  for (html of [
+    product.replace("SC=456", "SC=789").replace("상품 상태", '<a href="/shop/usedshop/wshopitem.aspx?SC=456"></a>상품 상태'),
+    product.replace("SC=456", "SC=456&SC=789"),
+    product.replace('href="/shop/usedshop', 'href="https://other.example/shop/usedshop'),
+    product.replace(">판매자<", ">다른 정보<")
+  ]) await expect(add()).rejects.toThrow("선택한 판매자");
+  html = product.replace("2300", "2800");
+  await expect(add()).rejects.toThrow("가격이 달라졌습니다");
+  html = product.replace(">상<", ">중<");
+  await expect(add()).rejects.toThrow("등급이 달라졌습니다");
+  html = product.replace("ItemId=88882", "ItemId=88881");
+  await expect(add()).rejects.toThrow("중고 매물을 확인하지");
+  expect(commands).toEqual([]);
+});
+
 it("rejects invalid or unverifiable replacement cookies and detects sign-out during catalog reads", async () => {
   const { saveWorkerCookie, inventoryCookieHeader, hasWorkerCookie } = await import("@/features/aladin/worker-cookie");
   const { loginCheckUrl } = await import("@/features/aladin/cookie-auth");

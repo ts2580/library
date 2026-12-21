@@ -73,6 +73,7 @@ export interface BranchStockItem {
   checkedAt?: string | null;
   lastLookupStatus?: string | null;
   outOfPrint: number | null;
+  soldOut: number | null;
   id: number;
   branch: string | null;
   branchName: string | null;

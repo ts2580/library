@@ -73,13 +73,15 @@ describe('captured public Aladin pages',()=>{
  });
  it('keeps marketplace offers by seller code and validates their links for a confirmed out-of-print edition',()=>{
   const source=fixture('unified');
-  const result=parseUsedPage(source,'378768331',0,1,true);
+  const result=parseUsedPage(source,'378768331',0,1,'OUT_OF_PRINT');
+  expect(parseUsedPage(source,'378768331',0,1,'SOLD_OUT').stocks).toEqual(result.stocks);
+  expect(parseUsedPage(source,'378768331',0,1,'TEMPORARILY_SOLD_OUT').stocks).toHaveLength(5);
   expect(result.stocks).toHaveLength(11);
   expect(result.stocks.find(stock=>stock.branch==='ALADIN_SELLER_38132')).toMatchObject({
    price:'4,500',grade:'최상',purchaseLink:'https://www.aladin.co.kr/shop/wproduct.aspx?ItemId=405726943'
   });
   for (const bad of ['SC=broken', 'SC=', 'SC=-1']) {
-   expect(()=>parseUsedPage(source.replace('SC=38132',bad),'378768331',0,1,true)).toThrow();
+   expect(()=>parseUsedPage(source.replace('SC=38132',bad),'378768331',0,1,'OUT_OF_PRINT')).toThrow();
   }
  });
  it('parses real first and last pages even when they contain only marketplace sellers',()=>{
