@@ -40,6 +40,9 @@ const cli = path.join(installedRoot, "bin/bookshelf.mjs");
 const installedRequire = createRequire(path.join(installedRoot, "package.json"));
 const installedPkg = installedRequire("./package.json");
 assert.equal(installedPkg.version, pkg.version);
+const windowsLauncher = "bin/Bookshelf.bat";
+assert.deepEqual(fs.readFileSync(path.join(installedRoot, windowsLauncher)), fs.readFileSync(path.join(root, windowsLauncher)),
+  "The installed Windows launcher differs from the tested batch file");
 const excelRequire = createRequire(installedRequire.resolve("exceljs"));
 assert.equal(excelRequire("uuid/package.json").version, "11.1.1", "ExcelJS override was lost during installation");
 const env = { ...npmEnv, NEXT_TELEMETRY_DISABLED: "1" };
