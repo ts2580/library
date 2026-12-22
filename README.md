@@ -1,26 +1,34 @@
 # Bookshelf
 
-도서·권 관리, 알라딘 검색·등록, 직배송·우주점 중고 재고 조회를 제공하는 책장입니다. Next.js·React·TypeScript·Drizzle·SQLite를 사용합니다.
+도서·권 관리, 알라딘 검색·등록, 중고 재고 조회를 제공하는 책장입니다. Next.js·React·TypeScript·Drizzle·SQLite를 사용합니다.
 
-**릴리스 후보 4.4.0-rc.2** · [권별 매물 선택과 업데이트 안내](https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/RELEASE_4.4.0-rc.2.md)
+**4.7.1** · [Windows 원클릭 설치](#windows-원클릭-설치)
 
-**정식 버전 4.3.0** · [변경 내용](https://github.com/ts2580/library/blob/v4.4.0-rc.2/docs/RELEASE_4.3.0.md) · [GitHub Release](https://github.com/ts2580/library/releases/tag/v4.3.0)
-
-4.3.0에서는 프로필에 알라딘 쿠키를 저장해 로그인 상품을 조회하고, 지점 재고에서 중고 매물 한 권을 장바구니에 담을 수 있습니다. 웹과 워커만 실행하면 됩니다.
+절판·품절 도서의 판매자 중고 매물을 조회하고 장바구니에 담을 수 있습니다. 재고 금액 비교에서 알라딘 지점과 판매자 중고를 탭으로 나누어 볼 수 있습니다.
 
 ## 주요 기능
 
 npm 설치·실행은 [@trstyq/bookshelf 사용 방법](npm/README.md)을 참고하세요.
 
 - 계정별 도서·권 관리, 카테고리, 표지 업로드, 구매 여부 및 외전 관리
-- 책장 일반 검색과 개별 권 상세 검색, ISBN 없는 권의 제목·저자 검색
+- 책장 일반 검색과 개별 권 상세 검색, 책 상세에서 권차·제목·저자·ISBN 검색 및 10권씩 보기
 - 알라딘 검색과 여러 페이지 선택 등록, 기존 책에 권 추가, 빈 저자·설명·구매 링크 보강
 - 소장 도서 선택 차단, 직접 체크 순서 또는 출간일·제목 숫자 순서에 따른 권차 부여
-- 워커 기반 직배송·우주점 중고 재고 갱신, 일시중지·재개, 지점별 가격 비교
+- 워커 기반 중고 재고 갱신, 일시중지·재개, 지점별·판매자별 가격 비교
 - 작업 기록별 실패 상세·일괄 재시도·CSV/JSON 다운로드
 - 재고 갱신 요청 즉시 대상 재고 초기화, 검색/도서 추가 요청 quota 분리
 - 프로필에 저장한 알라딘 쿠키로 상품 검색·재고 조회
 - Excel 및 표지 ZIP 백업·복원, 기존 Java 데이터 이전, PC·모바일 화면
+
+## Windows 원클릭 설치
+
+1. [Bookshelf.bat](bin/Bookshelf.bat)을 **Download raw file**로 저장한 뒤 더블클릭합니다. 처음에는 인터넷 연결이 필요합니다. Node.js 22 이상과 npm이 없으면 Windows 패키지 관리자(`winget`)로 Node.js LTS 설치를 시도합니다. 설치가 중단되면 [Node.js LTS](https://nodejs.org/en/download)를 설치하고 BAT를 다시 엽니다.
+2. 브라우저가 열리면 첫 관리자 계정을 만듭니다. 브라우저가 열리지 않으면 [가입 화면](http://127.0.0.1:25647/signup)에 접속합니다. 신규 설치에서는 첫 계정을 만든 뒤 창에서 `Ctrl+C`로 종료하고 같은 BAT를 다시 실행하면 회원가입이 닫힙니다.
+3. 이후에도 같은 BAT를 더블클릭합니다. 실행 중에는 창을 열어 둡니다. [내 책장](http://127.0.0.1:25647)은 이 PC에서만 접속할 수 있습니다.
+
+프로그램은 `%LOCALAPPDATA%\Bookshelf\app`, 책장 데이터는 기본적으로 `%USERPROFILE%\Bookshelf\data`에 저장합니다. 기존 `%USERPROFILE%\Bookshelf\.env`와 데이터는 덮어쓰지 않습니다. 다른 위치의 기존 책장은 실행 전에 해당 폴더의 `.env`에 `BOOKSHELF_DATA_DIR`을 절대 경로로 지정하세요.
+
+BAT는 npm에 공개된 최신 4.7.x를 처음 한 번 설치합니다. 업데이트하려면 서버를 종료하고 데이터를 백업한 후 BAT가 있는 폴더에서 PowerShell로 `.\Bookshelf.bat update`를 실행하세요.
 
 ## 로컬 실행
 
@@ -66,9 +74,9 @@ tail -f .bookshelf.log
 docker compose up -d --build
 ```
 
-기존 `Bookshelf-next`·`Bookshelf` 볼륨을 사용하는 설치는 [발행용 Compose](docker-compose.release.yml)를 사용합니다. 이 RC의 기본 이미지는 `trstyq/bookshelf:4.4.0-rc.2`입니다. 다른 버전을 선택하려면 `.env`의 `BOOKSHELF_IMAGE`를 지정합니다.
+기존 `Bookshelf-next`·`Bookshelf` 볼륨을 사용하는 설치는 [발행용 Compose](docker-compose.release.yml)를 사용합니다. 기본 이미지는 `trstyq/bookshelf:4.7.1`입니다. 다른 버전을 선택하려면 `.env`의 `BOOKSHELF_IMAGE`를 지정합니다.
 
-업데이트 전 DB·표지를 백업하고 기존 `.env`와 실제 볼륨 이름을 확인합니다. 기존 웹·워커를 종료한 뒤 같은 버전으로 함께 교체합니다.
+업데이트할 때 웹·워커를 먼저 종료하고 기존 볼륨 이름을 확인합니다. `.env`와 DB·표지·쿠키 암호화 키를 포함한 데이터 디렉터리를 백업한 뒤 웹과 워커를 함께 4.7.1로 교체합니다. 4.7.0과 같은 DB 스키마 18을 사용합니다. 4.6.0에서 업데이트하면 스키마가 17에서 18로 자동 갱신됩니다. 기존 절판 상태는 유지됩니다. 재고를 다시 갱신하면 일반 품절 도서의 상태와 판매자 매물도 표시됩니다. 일시품절 도서는 판매자 조회에서 제외합니다.
 
 ```bash
 docker compose -f docker-compose.release.yml pull
@@ -141,9 +149,9 @@ npm run db:verify
 단위·통합·Playwright 검사는 임시 DB·계정과 알라딘 HTML fixture를 사용합니다. Playwright는 `25648` 웹과 별도 워커를 시작합니다. `db:verify`는 설정된 실제 DB를 대상으로 bootstrap과 무결성 검사를 수행합니다.
 
 ```bash
-docker build -t bookshelf:4.4.0-rc.2-local .
-npm run test:docker -- bookshelf:4.4.0-rc.2-local
-CLEANUP_DOCKER_IMAGE=bookshelf:4.4.0-rc.2-local npm run test:cleanup:docker
+docker build -t bookshelf:4.7.1-local .
+npm run test:docker -- bookshelf:4.7.1-local
+CLEANUP_DOCKER_IMAGE=bookshelf:4.7.1-local npm run test:cleanup:docker
 ```
 
 Docker 검사는 격리된 컨테이너·볼륨을 사용합니다. 관리자 원본 정리 API, 데이터·백업 보존과 인증된 표지 접근도 검증합니다.
