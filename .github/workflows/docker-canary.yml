@@ -1,0 +1,72 @@
+name: Docker canary
+
+on:
+  pull_request:
+    branches: [canary]
+    paths:
+      - ".github/workflows/docker-canary.yml"
+      - "Dockerfile"
+      - "compose.canary.yaml"
+      - "scripts/verify-docker.mjs"
+      - "scripts/publish-docker-canary.sh"
+      - "package*.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Linux ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            machine: x86_64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            machine: aarch64
+    env:
+      ARCH: ${{ matrix.arch }}
+      REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.REVISION }}
+          persist-credentials: false
+
+      - name: Build on native CPU
+        run: |
+          test "$(uname -m)" = "${{ matrix.machine }}"
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          version=$(node -p "require('./package.json').version")
+          test "$(docker compose -f compose.canary.yaml config --images | sort -u)" = "trstyq/bookshelf:$version"
+          docker build --provenance=false -t "bookshelf:test-$ARCH" \
+            --label "org.opencontainers.image.revision=$REVISION" \
+            --label "org.opencontainers.image.version=$version" .
+          test "$(docker image inspect "bookshelf:test-$ARCH" --format '{{.Os}}/{{.Architecture}}')" = "linux/$ARCH"
+
+      - name: Check SQLite, worker, login and image processing
+        run: |
+          npm run test:docker -- "bookshelf:test-$ARCH"
+          docker run --rm --network none "bookshelf:test-$ARCH" node -e \
+            "require('sharp')({create:{width:4,height:4,channels:3,background:'white'}}).webp().toBuffer().then(b=>console.log(b.length))"
+
+      - name: Export the tested image
+        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+        run: docker save "bookshelf:test-$ARCH" | gzip -1 > "bookshelf-$ARCH.tar.gz"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          name: bookshelf-${{ matrix.arch }}
+          path: |
+            bookshelf-${{ matrix.arch }}.tar.gz
+            test-results/docker-smoke.json
+          retention-days: 2
+          compression-level: 0
+          if-no-files-found: error
