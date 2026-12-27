@@ -86,7 +86,7 @@ docker compose -f compose.canary.yaml ps
 
 웹과 워커는 같은 Docker 볼륨을 사용합니다. 프로젝트 디렉터리를 바꾸면 다른 볼륨으로 시작할 수 있습니다. `down -v`는 데이터를 삭제합니다. 기존 설치를 옮길 때는 먼저 데이터와 쿠키 암호화 키를 백업합니다.
 
-배포 담당자는 Docker canary 워크플로에서 같은 PR 커밋의 AMD64와 ARM64 테스트가 모두 통과했는지 확인합니다. 해당 커밋을 체크아웃하고 신뢰할 수 있는 실행의 두 아티팩트를 내려받아 압축을 푼 뒤 각 tar.gz 파일을 `docker load -i`로 불러옵니다. [수동 배포 스크립트](scripts/publish-docker-canary.sh)는 이미지의 CPU, Git 커밋, 버전을 확인한 다음 아키텍처별 이미지를 올리고 버전 태그와 `canary`를 하나의 멀티 플랫폼 이미지로 연결합니다. PR 테스트에서는 Docker Hub에 쓰지 않습니다.
+[Docker canary 워크플로](.github/workflows/docker-canary.yml)는 GitHub 호스팅 x64와 [책장 전용 OCI ARM64 러너](ops/oci-runner/README.md)를 사용합니다. 배포 담당자는 같은 PR 커밋의 AMD64와 ARM64 테스트가 모두 통과했는지 확인합니다. 해당 커밋을 체크아웃하고 신뢰할 수 있는 실행의 두 아티팩트를 내려받아 압축을 푼 뒤 각 tar.gz 파일을 `docker load -i`로 불러옵니다. [수동 배포 스크립트](scripts/publish-docker-canary.sh)는 이미지의 CPU, Git 커밋, 버전을 확인한 다음 아키텍처별 이미지를 올리고 버전 태그와 `canary`를 하나의 멀티 플랫폼 이미지로 연결합니다. PR 테스트에서는 Docker Hub에 쓰지 않습니다.
 
 ### 직접 빌드 및 기존 설치
 
