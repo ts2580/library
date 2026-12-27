@@ -1,0 +1,26 @@
+# Fresh installations only. Both services must use the same local volume.
+x-bookshelf: &bookshelf
+  image: trstyq/bookshelf:4.7.2-canary.1
+  init: true
+  restart: unless-stopped
+  volumes:
+    - bookshelf-data:/data
+
+services:
+  web:
+    <<: *bookshelf
+    environment:
+      REGISTRATION: "${REGISTRATION:-false}"
+    ports:
+      - "127.0.0.1:25647:25647"
+  worker:
+    <<: *bookshelf
+    command: ["npm", "run", "worker"]
+    healthcheck:
+      disable: true
+    depends_on:
+      web:
+        condition: service_healthy
+
+volumes:
+  bookshelf-data:

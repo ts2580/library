@@ -17,17 +17,31 @@ try {
   docker("run", "-d", "--name", web, "--label", "bookshelf.migration-test=true", "--publish", "127.0.0.1::25647", "--volume", `${volume}:/data`, image);
   const port = docker("port", web, "25647/tcp").split(":").at(-1);
   const base = `http://127.0.0.1:${port}`;
-  let healthy = false;
-  for (let attempt = 0; attempt < 60; attempt++) {
-    try { if ((await fetch(`${base}/api/health`)).ok) { healthy = true; break; } } catch { /* wait for startup */ }
-    if (docker("inspect", "--format", "{{.State.Running}}", web) !== "true") throw new Error(docker("logs", web));
-    await sleep(250);
+  // Wait for the image health check before connecting to the published port.
+  for (let attempt = 0; ; attempt++) {
+    const state = JSON.parse(docker("inspect", "--format", "{{json .State}}", web));
+    if (!state.Running || !state.Health || state.Health.Status === "unhealthy" || attempt >= 90) {
+      throw new Error("Web did not become healthy: " + docker("logs", web));
+    }
+    if (state.Health.Status === "healthy") break;
+    await sleep(1000);
   }
-  if (!healthy) throw new Error("Docker web did not become healthy");
+  const health = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(5000) });
+  if (!health.ok || (await health.json()).status !== "ok") throw new Error("Published health endpoint failed");
   containers.push(worker);
   docker("run", "-d", "--name", worker, "--label", "bookshelf.migration-test=true", "--no-healthcheck", "--volume", `${volume}:/data`, image, "npm", "run", "worker");
-  await sleep(1000);
-  if (docker("inspect", "--format", "{{.State.Running}}", worker) !== "true") throw new Error(docker("logs", worker));
+  // A running container can still be waiting for tsx or failing to open SQLite.
+  // Verify the worker's own heartbeat through the web container's mount.
+  for (let attempt = 0; ; attempt++) {
+    if (docker("inspect", "--format", "{{.State.Running}}", worker) !== "true" || attempt >= 30) {
+      throw new Error("Worker did not start: " + docker("logs", worker));
+    }
+    const running = docker("exec", web, "node", "-e",
+      "const db = require('better-sqlite3')(process.env.BOOKSHELF_DB_PATH, {readonly:true});" +
+      "console.log(db.prepare('SELECT running FROM worker_heartbeat WHERE id=1').get()?.running)");
+    if (running === "1") break;
+    await sleep(500);
+  }
   const raw = docker("exec", worker, "npm", "run", "db:verify");
   const database = JSON.parse(raw.slice(raw.lastIndexOf("\n{") + 1));
   const unauthenticated = (await fetch(`${base}/api/stock-refresh`)).status;
@@ -38,7 +52,7 @@ try {
   const report = {
     passed: true, image: docker("image", "inspect", "--format", "{{.Id}}", image),
     node: docker("exec", worker, "node", "--version"), uid: docker("exec", web, "id", "-u"),
-    sharedVolume: true, unauthenticatedApiStatus: unauthenticated, database
+    sharedVolume: true, workerHeartbeat: true, unauthenticatedApiStatus: unauthenticated, database
   };
   if (report.uid !== "1001") throw new Error("Web must run as the unprivileged user");
   mkdirSync("test-results", { recursive: true });
