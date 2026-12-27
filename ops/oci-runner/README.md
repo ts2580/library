@@ -1,6 +1,6 @@
 # 책장 ARM64 빌드 러너
 
-`ts2580/library`의 Docker canary 워크플로에서 x64 작업은 GitHub 호스팅 Ubuntu로, ARM64 작업은 `bookshelf-oci-arm64`로 보낸다. 이 디렉터리는 빌드 서버용이다. 책장 사용자는 저장소 루트의 `compose.canary.yaml`만 사용한다.
+`ts2580/library`의 Docker 워크플로에서 x64 작업은 GitHub 호스팅 Ubuntu로, ARM64 작업은 `bookshelf-oci-arm64`로 보낸다. 이 디렉터리는 빌드 서버용이다. 책장 사용자는 저장소 루트의 `compose.fresh.yaml`만 사용한다.
 
 ## 최초 등록
 

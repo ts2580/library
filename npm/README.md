@@ -11,7 +11,7 @@
 ## 터미널에서 직접 설치
 
 ```bash
-npm install -g @trstyq/bookshelf@4.7.1
+npm install -g @trstyq/bookshelf@4.7.2
 mkdir my-bookshelf
 cd my-bookshelf
 bookshelf
@@ -27,10 +27,10 @@ BOOKSHELF_DATA_DIR=./data
 전역 설치 없이 실행할 수도 있습니다.
 
 ```bash
-npx --yes @trstyq/bookshelf@4.7.1
+npx --yes @trstyq/bookshelf@4.7.2
 ```
 
-`.env`는 명령을 실행한 폴더에서 읽습니다. 기본 DB·표지·업로드·백업은 그 폴더의 `data/`에 저장하므로 업데이트 시 보존합니다. `--data-dir`와 환경변수의 상대 경로도 실행한 폴더 기준입니다. 기존 데이터를 연결할 때는 먼저 앱을 종료하고 백업한 뒤 같은 데이터 경로를 지정합니다. 4.7.1은 4.7.0과 같은 DB 스키마 18을 사용하며 기존 절판 상태를 유지합니다. 재고를 다시 갱신하면 절판·품절 도서의 판매자 중고 매물을 확인할 수 있습니다. 일시품절은 판매자 조회에서 제외합니다. 프로필에 알라딘 로그인 쿠키를 저장하면 판매자 중고도 장바구니에 담을 수 있습니다.
+`.env`는 명령을 실행한 폴더에서 읽습니다. 기본 DB·표지·업로드·백업은 그 폴더의 `data/`에 저장하므로 업데이트 시 보존합니다. `--data-dir`와 환경변수의 상대 경로도 실행한 폴더 기준입니다. 기존 데이터를 연결할 때는 먼저 앱을 종료하고 백업한 뒤 같은 데이터 경로를 지정합니다. 4.7.2은 4.7.0·4.7.1과 같은 DB 스키마 18을 사용하며 기존 절판 상태를 유지합니다. 재고를 다시 갱신하면 절판·품절 도서의 판매자 중고 매물을 확인할 수 있습니다. 일시품절은 판매자 조회에서 제외합니다. 프로필에 알라딘 로그인 쿠키를 저장하면 판매자 중고도 장바구니에 담을 수 있습니다.
 
 ```bash
 bookshelf --port 25649 --hostname 127.0.0.1 --data-dir ./data
@@ -43,7 +43,7 @@ bookshelf --help
 
 웹과 워커를 따로 실행할 때는 같은 `.env`와 데이터 경로를 사용하고 DB당 워커 하나만 실행합니다. 포트는 `--port` → `PORT` → `25647`, 바인드 주소는 `--hostname` → `HOSTNAME` → `0.0.0.0` 순서로 적용합니다.
 
-SQLite 네이티브 모듈은 설치한 운영체제·아키텍처·Node.js 버전에 맞춰 설치됩니다. 사전 빌드 바이너리가 없는 환경에는 Python 3·make·C++ 컴파일러가 필요합니다. npm 12에서는 `npm install -g --allow-scripts=better-sqlite3,sharp @trstyq/bookshelf@4.7.1` 또는 `npx --yes --allow-scripts=better-sqlite3,sharp @trstyq/bookshelf@4.7.1`로 SQLite 설치 스크립트를 허용합니다. 프로젝트에 설치할 때는 최상위 `package.json`의 `allowScripts`에 `"better-sqlite3": true`를 지정합니다. 다른 운영체제의 `node_modules`를 복사하지 않습니다.
+SQLite 네이티브 모듈은 설치한 운영체제·아키텍처·Node.js 버전에 맞춰 설치됩니다. 사전 빌드 바이너리가 없는 환경에는 Python 3·make·C++ 컴파일러가 필요합니다. npm 12에서는 `npm install -g --allow-scripts=better-sqlite3,sharp @trstyq/bookshelf@4.7.2` 또는 `npx --yes --allow-scripts=better-sqlite3,sharp @trstyq/bookshelf@4.7.2`로 SQLite 설치 스크립트를 허용합니다. 프로젝트에 설치할 때는 최상위 `package.json`의 `allowScripts`에 `"better-sqlite3": true`를 지정합니다. 다른 운영체제의 `node_modules`를 복사하지 않습니다.
 
 로그인한 알라딘 계정을 연동하려면 Bookshelf의 **프로필 → 알라딘 계정 연동**에 Cookie 헤더 값이나 Netscape `cookies.txt` 원문을 붙여넣고 **쿠키 저장**을 누릅니다.
 

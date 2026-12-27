@@ -1,8 +1,8 @@
-name: Docker canary
+name: Docker builds
 
 on:
   pull_request:
-    branches: [canary]
+    branches: [canary, main]
   workflow_dispatch:
 
 permissions:
@@ -50,7 +50,11 @@ jobs:
           test "$(uname -m)" = "${{ matrix.machine }}"
           test "$(git rev-parse HEAD)" = "$REVISION"
           version=$(node -p "require('./package.json').version")
-          test "$(docker compose -f compose.canary.yaml config --images | sort -u)" = "trstyq/bookshelf:$version"
+          case "$version" in
+            *-canary.*) compose=compose.canary.yaml ;;
+            *) compose=compose.fresh.yaml ;;
+          esac
+          test "$(docker compose -f "$compose" config --images | sort -u)" = "trstyq/bookshelf:$version"
           docker build --provenance=false -t "bookshelf:test-$ARCH" \
             --label "org.opencontainers.image.revision=$REVISION" \
             --label "org.opencontainers.image.version=$version" .
