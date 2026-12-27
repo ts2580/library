@@ -1,0 +1,49 @@
+name: bookshelf-runner
+services:
+  dind:
+    image: docker:29-dind@sha256:2e5afaf0dca61bfd7da2939d4d446772b9fdcd2f9da0d18a4613d4a454dfb30c
+    privileged: true
+    restart: unless-stopped
+    mem_limit: 6g
+    cpus: 1.75
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+      DOCKER_HOST: unix:///run/bookshelf/docker.sock
+    volumes:
+      - engine:/var/lib/docker
+      - socket:/run/bookshelf
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        ip route replace blackhole 169.254.169.254/32
+        exec dockerd-entrypoint.sh dockerd --host="$$DOCKER_HOST" --group=123 \
+          --feature containerd-snapshotter=false --storage-driver=overlay2 \
+          --log-opt max-size=10m --log-opt max-file=2
+    healthcheck:
+      test: ["CMD", "docker", "info"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  runner:
+    build: .
+    init: true
+    restart: unless-stopped
+    depends_on:
+      dind:
+        condition: service_healthy
+        restart: true
+    # Smoke tests connect to the loopback ports published by the inner daemon.
+    network_mode: service:dind
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      DOCKER_HOST: unix:///run/bookshelf/docker.sock
+    volumes:
+      - home:/home/runner
+      - socket:/run/bookshelf:ro
+
+volumes:
+  home:
+  engine:
+  socket:
